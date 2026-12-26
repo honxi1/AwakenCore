@@ -61,7 +61,7 @@ def build(offline):
     files["licenses/webxr-assets-1.0.20-MIT.txt"] = fetch("webxr-assets-1.0.20-MIT.txt", offline)
     for name in ("index.html", "app.mjs", "stage.mjs", "avatar.mjs", "footwear.mjs", "transition.mjs",
                  "spatial.mjs", "xr.mjs", "xr-direct.mjs", "xr-check.html", "xr-check.mjs",
-                 "xr-hands.mjs", "style.css", "logo.svg", "NOTICE.txt"):
+                 "xr-hands.mjs", "xr-move.mjs", "style.css", "logo.svg", "NOTICE.txt"):
         files[name] = (HERE / name).read_bytes().replace(b"\r\n", b"\n")
     files["index.html"] = files["index.html"].replace(b"__VERSION__", version.encode())
     # Only follow imported modules. Never traverse working directories or local settings.
@@ -115,7 +115,7 @@ def build(offline):
     original = page.split(b'<script type="importmap">')[1].split(b"</script>")[0]
     mapping = json.loads(original)
     mapping["imports"]["three"] = versioned("vendor/build/three.module.js")
-    for name in ("stage.mjs", "xr.mjs", "xr-direct.mjs", "xr-hands.mjs"):
+    for name in ("stage.mjs", "xr.mjs", "xr-direct.mjs", "xr-hands.mjs", "xr-move.mjs"):
         mapping["imports"]["./" + name] = versioned(name)
     imports = json.dumps(mapping, separators=(",", ":")).encode()
     page = page.replace(original, imports)

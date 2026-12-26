@@ -53,22 +53,23 @@ function device(t,{floor=true,compatibility=true,trial=false,input='auto'}={}){
   t.mock.method(globalThis,'clearInterval',()=>{check=null;});
   const stage={world:new Scene(),renderer:{xr:manager},trial,
     compatibility,view:{point:()=>[0,1,0]},shoes:{available:false},resize(){}};
-  const interaction={interaction:{},handle(e){
+  const depth=[];
+  const interaction={interaction:{},depth:delta=>depth.push(delta),handle(e){
     events.push(e.type);
     if(e.type==='down')this.interaction.press={};
     if(['up','cancel','suspend'].includes(e.type))this.interaction.press=null;
   }};
   const xr=setupXR(stage,{restart(){},session:()=>interaction,frame:()=>({})});
-  function frame({estimated=false,y=1.6,visibility='visible',valid=true,getPose,getJointPose}={}){
+  function frame({estimated=false,x=0,y=1.6,z=0,yaw=0,visibility='visible',valid=true,getPose,getJointPose}={}){
     session.visibilityState=visibility;
     const pose={views:[{},{}],emulatedPosition:estimated,
-      transform:{position:{x:0,y,z:0},orientation:{x:0,y:0,z:0,w:1}}};
+      transform:{position:{x,y,z},orientation:{x:0,y:Math.sin(yaw/2),z:0,w:Math.cos(yaw/2)}}};
     const result=xr.frame(now,{session,getViewerPose:()=>valid?pose:null,
       predictedDisplayTime:now,getPose,getJointPose});
     if(result)xr.drawn();
     return result;
   }
-  return {session,manager,events,controls,xr,frame,enter:()=>controls.xr.onclick(),
+  return {session,manager,events,controls,xr,frame,ref,depth,enter:()=>controls.xr.onclick(),
     object:name=>stage.world.getObjectByName('xr-'+name),
     advance:ms=>{now+=ms;check?.();}};
 }
@@ -82,6 +83,119 @@ function at(x,y=1,z=-1.22,emulatedPosition=false){
   return {transform:{position:{x,y,z},orientation:{x:0,y:0,z:0,w:1}},emulatedPosition};
 }
 const bare=handedness=>({handedness,hand:new Map(jointNames.map(name=>[name,{name}]))});
+const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,a+' != '+b);
+const samePoint=(a,b)=>a.forEach((v,i)=>close(v,b[i]));
+function sticks(d){
+  const left=pad('left'),right=pad('right');
+  const l=left.gamepad.axes=[0,0,0,0],r=right.gamepad.axes=[0,0,0,0];
+  d.session.inputSources=[right,left];
+  return {left,right,l,r};
+}
+
+test('room-scale walking moves the eye centre, ray and hand together once, even without sticks',async t=>{
+  const d=device(t);
+  await d.enter();
+  const left=pad('left');
+  d.session.inputSources=[left];
+  const start={x:2,z:3,yaw:Math.PI/2};
+  d.frame(start);
+  const head=d.frame({...start,x:1.7,z:3.2,y:1.55,getPose:()=>at(1.45,1.4,3.2)});
+  samePoint(head.observer,[-.2,1.55,.92]);
+  samePoint(d.object('hand-left').children[0].position.toArray(),[-.2,1.4,.67]);
+  close(head.view[0],0);
+  samePoint(d.frame({...start,x:1.7,z:3.2,y:1.55}).observer,head.observer);
+  await d.session.end();
+  assert.match(d.controls.xrReport.textContent,/头显平移 36 cm/);
+});
+
+test('left stick uses horizontal head bearing, ignores the touchpad and has a radial dead zone',async t=>{
+  const d=device(t);
+  await d.enter();const {l}=sticks(d);
+  const start=d.frame().observer;
+  l.splice(0,4,1,1,.08,-.08);
+  d.advance(40);samePoint(d.frame().observer,start);
+  l[2]=0;l[3]=-1;
+  let head;
+  for(let i=0;i<25;i++){d.advance(40);head=d.frame({yaw:Math.PI/2});}
+  samePoint(head.observer,[-1.05,1.6,1.22]);
+  l[2]=1;d.advance(40);
+  const next=d.frame().observer;
+  close(Math.hypot(next[0]-head.observer[0],next[2]-head.observer[2]),1.05*.04);
+  l[2]=l[3]=0;d.advance(40);samePoint(d.frame().observer,next);
+  await d.session.end();
+});
+
+test('right stick turns in place after a physical step and rotates subsequent walking and the virtual hand',async t=>{
+  const d=device(t);
+  await d.enter();const {l,r}=sticks(d);d.frame();
+  const args={x:.63,z:-.19,getPose:()=>at(.63,1.38,-.59)};
+  const before=d.frame(args);
+  r[2]=1;
+  let head;
+  for(let i=0;i<30;i++){d.advance(50);head=d.frame(args);}
+  samePoint(head.observer,before.observer);
+  close(head.view[0],-Math.PI/2);
+  samePoint(d.object('hand-right').children[0].position.toArray(),[1.03,1.38,1.03]);
+  r[2]=0;l[3]=-1;d.advance(40);
+  samePoint(d.frame(args).observer,[.672,1.6,1.03]);
+  l[3]=0;d.advance(40);
+  samePoint(d.frame({...args,z:-.39}).observer,[.872,1.6,1.03]);
+  await d.session.end();
+  assert.match(d.controls.xrReport.textContent,/摇杆轴 4\/4 · 行走 0.04 m · 转向 90°/);
+});
+
+test('two-axis fallback can walk on estimated head tracking, retaining the position through recovery and reset',async t=>{
+  const d=device(t);
+  await d.enter();const {left}=sticks(d);
+  left.gamepad.axes=[0,0];
+  d.frame({estimated:true,y:0});
+  left.gamepad.axes[1]=-1;
+  for(let i=0;i<10;i++){d.advance(50);d.frame({estimated:true,y:0});}
+  left.gamepad.axes[1]=0;
+  const head=d.frame({x:3,y:1.69,z:4});
+  samePoint(head.observer,[0,1.69,.695]);
+  d.ref.dispatchEvent(new Event('reset'));
+  const next=d.frame({x:-5,y:1.69,z:6,yaw:Math.PI/2});
+  samePoint(next.observer,head.observer);close(next.view[0],head.view[0]);
+  samePoint(d.frame({x:-5.1,y:1.69,z:6,yaw:Math.PI/2}).observer,[0,1.69,.595]);
+  await d.session.end();
+});
+
+test('blur, missing poses, disconnect and stalls require centred sticks, with no catch-up motion',async t=>{
+  const d=device(t);
+  await d.enter();const {l,r,left,right}=sticks(d);const first=d.frame();
+  const centred=()=>{l[3]=r[2]=0;d.advance(15);d.frame();l[3]=-1;r[2]=1;};
+  const frozen=()=>{d.advance(30);const view=d.frame();samePoint(view.observer,first.observer);close(view.view[0],0);};
+  centred();d.advance(40);d.frame({visibility:'visible-blurred'});frozen();
+  centred();d.frame({valid:false});frozen();
+  centred();d.advance(500);frozen();frozen();
+  centred();d.session.inputSources=[];frozen();d.session.inputSources=[left,right];frozen();
+  centred();d.advance(40);assert.ok(d.frame().observer[2]<first.observer[2]);
+  await d.session.end();
+});
+
+test('thumbstick motion alone cannot grab and a held wrist travels with the user',async t=>{
+  const d=device(t);
+  await d.enter();const {l,left}=sticks(d);
+  const options={getPose:k=>k.x<0?at(0):null};
+  d.frame(options);l[3]=-1;d.advance(20);d.frame(options);
+  assert.ok(!d.events.includes('down'));
+  left.gamepad.buttons[0].pressed=true;d.frame(options);
+  for(let i=0;i<6;i++){d.advance(20);d.frame(options);}
+  assert.equal(d.events.filter(s=>s==='down').length,1);
+  assert.ok(!d.events.includes('cancel'));close(d.depth.reduce((a,b)=>a+b,0),.126);
+  left.gamepad.buttons[0].pressed=false;d.frame(options);assert.equal(d.events.at(-1),'up');
+  await d.session.end();
+});
+
+test('hands-only ignores gamepad axes but allows physical walking',async t=>{
+  const d=device(t,{input:'hands'});
+  await d.enter();const {l,r}=sticks(d);d.frame();
+  l[3]=-1;r[2]=1;d.advance(40);
+  const head=d.frame({x:.35,z:-.1});
+  samePoint(head.observer,[.35,1.6,1.12]);close(head.view[0],0);
+  await d.session.end();
+});
 
 test('two independently animated hands follow their own side, also with a provisional head pose',async t=>{
   const d=device(t),left=pad('left'),right=pad('right');

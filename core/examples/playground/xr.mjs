@@ -3,9 +3,9 @@ import * as T from 'three';
 import {HandGesture,SpatialInput,spatialView} from './spatial.mjs';
 import {directDisplay} from './xr-direct.mjs';
 import {readInput,handVisual,isController} from './xr-hands.mjs';
+import {trackingSpace} from './xr-move.mjs';
 
 const sides=['left','right'];
-const v=p=>new T.Vector3(p.x,p.y,p.z);
 const ink=0x10564c,mint=0x34dbc6,orange=0xff9760;
 const solid=color=>new T.MeshBasicMaterial({color,toneMapped:false});
 const ball=new T.SphereGeometry(.012,10,7);
@@ -122,39 +122,6 @@ function roomUI(root,handsOnly){
   };
 }
 
-// Only one rigid transform for both eyes, both input sources and the observer.
-// Establish the origin once. Walking and head turns must never rebase a grip.
-function trackingSpace(rig,floor){
-  let located=false,provisional=false;
-  const rotation=new T.Quaternion(),offset=new T.Vector3();
-  return {
-    reset(){located=false;},
-    track(transform,estimated){
-      const head=v(transform.position);
-      const back=new T.Vector3(0,0,1).applyQuaternion(new T.Quaternion().copy(transform.orientation));
-      if(!located||(provisional&&!estimated)){
-        const yaw=Math.hypot(back.x,back.z)>.02?Math.atan2(back.x,back.z):0;
-        rig.rotation.y=-yaw;
-        rotation.copy(rig.quaternion);
-        const p=head.clone().applyQuaternion(rotation);
-        provisional=estimated;
-        offset.set(-p.x,floor&&p.y>.25&&!estimated?0:1.58-p.y,1.22-p.z);
-        rig.position.copy(offset);rig.updateMatrixWorld(true);located=true;
-      }
-      back.applyQuaternion(rotation);
-      head.applyQuaternion(rotation).add(offset);
-      return {observer:head.toArray(),view:[Math.atan2(back.x,back.z),Math.asin(T.MathUtils.clamp(back.y,-1,1)),0]};
-    },
-    point(p){return v(p).applyQuaternion(rotation).add(offset).toArray();},
-    orientation(q){return new T.Quaternion().copy(q).premultiply(rotation);},
-    ray(t){
-      if(!t)return null;
-      const d=new T.Vector3(0,0,-1).applyQuaternion(new T.Quaternion().copy(t.orientation));
-      return {origin:this.point(t.position),direction:d.applyQuaternion(rotation).normalize().toArray()};
-    }
-  };
-}
-
 export function setupXR(stage,host){
   const {world,renderer}=stage,manager=renderer.xr;
   const view=spatialView(stage.view),input=new SpatialInput(view);
@@ -222,6 +189,7 @@ export function setupXR(stage,host){
       report.textContent='上次 VR · '+mode+'模式 · '+layer+' · '+views+' 眼 · 网页提交 '+draws+' 帧 · 估算定位 '+estimates+' 帧';
       report.textContent+=' · 虚拟手 '+stats.visible+' · 关节追踪 '+stats.hands+' · 握把 '+stats.grips+
         ' · 射线 '+stats.rays+' · 输入源 '+stats.sources+' · 按键'+(stats.pressed?'有':'无');
+      if(space&&draws)report.textContent+=' · '+space.report();
       if(draws&&!stats.visible)report.textContent+=!stats.sources?' · 浏览器没有传入双手数据':
         handsOnly?' · 未收到手指关节，请检查手部追踪是否开启':' · 未收到可用的手部位置';
       report.hidden=false;
@@ -308,9 +276,10 @@ export function setupXR(stage,host){
       },options);
       session.addEventListener('visibilitychange',()=>{
         lastDraw=performance.now();
+        space.pause();
         if(session.visibilityState!=='visible')cancel();
       },options);
-      ref.addEventListener('reset',()=>{cancel();space.reset();},options);
+      ref.addEventListener('reset',()=>{cancel();space.rebase();},options);
       document.body.dataset.immersive='yes';button.textContent='退出 VR';
       host.restart();
       display?.start(host.animate);
@@ -344,18 +313,22 @@ export function setupXR(stage,host){
       if(trialEnd&&performance.now()>=trialEnd){stop();return null;}
       const visibility=active.visibilityState;
       const viewer=visibility!=='hidden'&&frame.getViewerPose(ref);
-      if(!viewer||!viewer.views.length){if(!blocked)cancel();return null;}
+      if(!viewer||!viewer.views.length){space.pause();if(!blocked)cancel();return null;}
       // Head and controller tracking can recover independently. Keep the
       // visuals, but never carry a grab across a change of reference origin.
       views=viewer.views.length;
-      if(display&&!display.prepare(now,viewer))return null;
       const estimated=!!viewer.emulatedPosition;
+      if(display&&!display.prepare(now,viewer)){
+        // Use the first physical position even during the startup colour cue.
+        space.track(viewer.transform,estimated,now,null);
+        return null;
+      }
       if(estimated)estimates++;
       if(lastEstimated!==undefined&&estimated!==lastEstimated&&!blocked)cancel();
       lastEstimated=estimated;
-      const observer=space.track(viewer.transform,estimated);
-      view.bearing=observer.view[0];
       const blurred=visibility==='visible-blurred';
+      const observer=space.track(viewer.transform,estimated,now,blurred||handsOnly?null:active.inputSources);
+      view.bearing=observer.view[0];
       const visuals=[];
       let hands=0,grips=0,rays=0;
       for(const key of active.inputSources){
