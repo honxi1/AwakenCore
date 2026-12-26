@@ -1,0 +1,45 @@
+AwakenCore Engine
+Copyright (c) 2026 honxi1
+
+The following original SDK materials are licensed under the MIT License
+(licenses/AwakenCore-SDK-MIT.txt). Only the paths listed here are covered.
+
+Source tree
+  sdk/awaken.h
+  sdk/example.c
+  sdk/README.md
+  sdk/performance/awaken_performance.h
+  sdk/performance/AwakenPerformance.cs
+  sdk/performance/example.c
+  sdk/performance/README.md
+  docs/grab-v1.md
+  docs/performance.md
+  examples/performance/frame.mjs
+  examples/interaction.mjs
+
+Corresponding files in the two Windows SDK archives, where present
+  include/awaken.h
+  include/awaken_performance.h
+  bindings/AwakenPerformance.cs
+  example.c
+  README.md
+  docs/performance.md
+  examples/performance/frame.mjs
+  examples/waist.json (generated from the example)
+
+The following community tests in the source tree are licensed under the
+GNU Affero General Public License, version 3 only (AGPL-3.0-only).
+  cpp-core/tests/spatial_contract.h
+  tests/native_performance.py
+The full text is in licenses/Endfield-Poser-AGPL-3.0.txt in the source tree.
+
+All rights reserved for other original code and documentation owned by
+honxi1 in this version. No public license to the remaining implementation,
+binaries, import libraries or tools is granted by the above exceptions.
+Use, copying, modification and distribution of reserved material require
+separate authorization except where permitted by applicable law.
+
+Existing third-party rights, upstream licenses and permissions previously
+granted for earlier versions remain in effect. This reservation covers
+only material for which honxi1 can reserve rights. See THIRD_PARTY_NOTICES.md
+in each SDK and NOTICE.md in the source tree for provenance and scope.

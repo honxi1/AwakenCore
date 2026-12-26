@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {registerHooks} from 'node:module';
+import {readdirSync,readFileSync} from 'node:fs';
+
+const base=new URL('../pose-solver/',import.meta.url);
+const src=new URL('src/',base).href;
+const read=path=>readFileSync(new URL(path,base),'utf8');
+
+test('the engine imports only its own layers and three, with no reverse dependencies',async()=>{
+  const layers={
+    model:[],
+    behavior:['model'],
+    motion:['model','behavior','three'],
+    actor:['behavior','model','motion'],
+    input:['model','three'],
+    output:['three'],
+    performance:[],
+    interaction:['model','scene','performance'],
+    'three-adapter':['interaction','performance','three'],
+    scene:['actor','behavior','model','performance'],
+    research:['scene','performance','interaction','model'],
+    'index.mjs':['actor','output','model','input','scene'],
+    'protocol.mjs':['index.mjs','input'],
+  };
+  const edges=new Map();
+  const hook=registerHooks({
+    resolve(specifier,context,next){
+      const result=next(specifier,context);
+      if(!context.parentURL?.startsWith(src))return result;
+      const from=context.parentURL.slice(src.length);
+      const to=result.url.startsWith(src)?result.url.slice(src.length):specifier;
+      const layer=from.split('/')[0], other=to.split('/')[0];
+      assert.ok(result.url.startsWith(src)||specifier==='three',from+' imports '+specifier);
+      assert.ok(layer===other||layers[layer]?.includes(other),from+' -> '+to);
+      if(!edges.has(from))edges.set(from,new Set());
+      if(other!=='three')edges.get(from).add(to);
+      return result;
+    }
+  });
+  try{
+    await import('../pose-solver/src/protocol.mjs');
+    await import('../pose-solver/src/index.mjs');
+    await import('../pose-solver/src/scene/index.mjs');
+    await import('../pose-solver/src/performance/index.mjs');
+    await import('../pose-solver/src/interaction/public.mjs');
+    await import('../pose-solver/src/three-adapter/index.mjs');
+    await import('../pose-solver/src/research/index.mjs');
+  }finally{hook.deregister();}
+
+  const seen=new Set();
+  function visit(file,stack=[]){
+    assert.ok(!stack.includes(file),'cycle: '+[...stack,file].join(' -> '));
+    if(seen.has(file))return;
+    seen.add(file);
+    for(const child of edges.get(file)??[])visit(child,[...stack,file]);
+  }
+  visit('protocol.mjs');
+  // Only the original opt-in contact channel belongs to the scene graph.
+  // The complete performance stack is a separate entry in the same package.
+  assert.deepEqual([...seen].filter(f=>f.startsWith('performance/')),['performance/director.mjs']);
+  visit('performance/index.mjs');
+  visit('interaction/public.mjs');
+  visit('three-adapter/index.mjs');
+  assert.ok(![...seen].some(f=>f.startsWith('research/')));
+  visit('research/index.mjs');
+  const modules=readdirSync(new URL(src),{recursive:true}).filter(f=>f.endsWith('.mjs'));
+  assert.deepEqual(seen,new Set(modules.map(f=>f.replaceAll('\\','/'))));
+});
+
+test('native packaging and both JS lockfile entries agree on the version',()=>{
+  const pkg=JSON.parse(read('package.json')), lock=JSON.parse(read('package-lock.json'));
+  assert.equal(pkg.version,lock.version);
+  assert.equal(pkg.version,lock.packages[''].version);
+  assert.equal(pkg.version,read('../sdk/awaken.h').match(/#define AC_SDK_VERSION "([^"]+)"/)[1]);
+  assert.equal(pkg.version,read('../sdk/performance/awaken_performance.h').match(/#define AP_SDK_VERSION "([^"]+)"/)[1]);
+  assert.equal(pkg.dependencies.three,lock.packages['node_modules/three'].version);
+});

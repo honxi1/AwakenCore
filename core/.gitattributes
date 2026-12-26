@@ -1,0 +1,13 @@
+* text=auto
+*.mjs text eol=lf
+*.md text eol=lf
+*.py text eol=lf
+*.ps1 text eol=crlf
+/LICENSE text eol=lf
+# The SDK includes these sources verbatim in its SHA-256 manifest.
+/sdk/**/*.h text eol=lf
+/sdk/**/*.c text eol=lf
+/sdk/**/*.cs text eol=lf
+# Preserve audited vendor files byte for byte.
+licenses/** -text -whitespace
+cpp-core/third_party/** -text -whitespace

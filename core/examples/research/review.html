@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>牵手换向 · AwakenCore Research</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f5f1;color:#173033;font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1240px;margin:auto;padding:25px 3vw}header,.controls,footer,.line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.line{justify-content:space-between}small,.muted{color:#536b6e}small{font-size:13px}h1,h2,p{margin:0}h1{font-size:26px}h2{font-size:18px}
+.brand{font-weight:650;letter-spacing:.13em;font-size:12px;color:#15665d}.badge{font-size:13px;border:1px solid #bad7cb;background:#e4f2eb;border-radius:20px;padding:3px 10px;color:#235948}
+button,select,input{font:inherit;border:1px solid #c1d0cd;border-radius:7px;background:white;color:inherit;padding:6px 10px;min-width:0}
+button,select{cursor:pointer}button:hover{border-color:#15665d}button.primary{background:#115b53;color:white;border-color:#115b53;font-weight:600}
+.controls{margin:19px 0 14px}.controls input{flex:1;min-width:140px;accent-color:#115b53;padding:0}.controls output{width:112px;font-size:14px}
+#cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+article{background:white;border:1px solid #dce3df;border-radius:14px;padding:15px;min-width:0}canvas{width:100%;display:block;border-radius:9px;background:#f3f7f6;margin-top:12px}
+dl{display:grid;grid-template-columns:auto auto;margin:10px 0;gap:4px;color:#54696b;font-size:14px}dd{text-align:right;margin:0;font-weight:600;color:#1b3435}
+.review{display:flex;gap:6px;border-top:1px solid #e6ece9;padding-top:12px}.review input{flex:1;width:0}.review select,.review input{font-size:14px;padding:6px}
+.signal{min-height:50px;padding-top:6px}footer{margin:18px 0 8px}footer span{flex:1;font-size:13px}.note{font-size:13px;color:#536b6e}
+@media(max-width:860px){#cards{grid-template-columns:1fr}.controls{position:sticky;top:0;background:#f4f5f1;padding:8px 0;z-index:1}article{max-width:530px;width:100%;margin:auto}.controls input{order:5;flex-basis:100%}}
+</style>
+<main>
+<header><div><div class="brand">AWAKENCORE　/　RESEARCH</div><h1>牵手时突然换方向</h1></div>
+<span class="badge">合成场景　·　3 组回放一致</span></header>
+<p class="muted">牵着同一只手向前走 1.5 米，再按三种速度拉回。深绿是左侧肢体，浅灰是右侧。橙圈是手腕目标，叉号标出脱手时的目标。</p>
+<div class="controls">
+<button class="primary" id="play">播放</button><button id="reverse">换向前</button>
+<input id="seek" type="range" min="0" value="0" aria-label="回放帧">
+<output id="clock"></output><select id="speed" aria-label="回放速度"><option value=".25">0.25×</option><option value=".5" selected>0.5×</option><option value="1">1×</option></select>
+</div>
+<div id="cards"></div>
+<footer><label>整组用途 <select id="split"><option value="">未分配</option><option value="train">训练</option><option value="validation">验证</option><option value="test">测试</option></select></label>
+<button id="save" class="primary">保存筛选清单</button><span id="hint" role="status">仅下载本地清单。选入的片段需要注明原因，待定和排除的片段不导出。</span></footer>
+<p class="note">骨架取每次输入末尾的物理姿态。换向和腕距统计使用全部 120 Hz 样本。用力与生气为表演层内部权重。破折号表示失手或缺少观测。</p>
+</main>
+<script>
+const {report,clips,review}=/*RECORDINGS*/null;
+const $=id=>document.getElementById(id);
+const fps=clips[0].length/report[0].seconds;
+const states={idle:'站定',hold:'牵手',walk:'走动',settle:'调整重心',stumble:'失衡',brace:'撑地',lying:'倒地',rise:'起身'};
+const modes={together:'跟着走',pulled:'被拉走',hold:'握住'};
+const unit=(value,suffix)=>value==null?'—':value+' '+suffix;
+const cards=report.map((stats,i)=>{
+  const card=document.createElement('article');
+  card.innerHTML='<div class="line"><h2></h2><small></small></div><canvas width="720" height="516"></canvas>'+
+    '<div class="signal"><strong></strong><br><small></small></div><dl></dl>'+
+    '<div class="review"><select><option value="pending">待定</option><option value="include">选入</option><option value="exclude">排除</option></select><input placeholder="记录原因"></div>';
+  $('cards').append(card);
+  const find=tag=>card.querySelector(tag);
+  find('h2').textContent=stats.label;
+  find('small').textContent=stats.id==='snap'?'单帧拉回 · 压力测试':stats.reverseSpeed.toFixed(2)+' m/s';
+  for(const [name,value] of [['换向耗时',unit(stats.turnMs,'ms')],['继续向前',unit(stats.forwardMm,'mm')],
+    ['手腕目标偏差 P95',unit(stats.wristP95mm,'mm')],['松手后站定',unit(stats.settleMs,'ms')],
+    ['抓取结果',stats.lostGrip?'脱手 · 跌倒 '+stats.falls+' 次':'保持到松手']]){
+    const term=document.createElement('dt'),data=document.createElement('dd');
+    term.textContent=name;data.textContent=value;find('dl').append(term,data);
+  }
+  find('select').ariaLabel=stats.label+'筛选';find('input').ariaLabel=stats.label+'原因';
+  find('select').onchange=e=>review.items[i].decision=e.target.value;
+  find('input').oninput=e=>review.items[i].note=e.target.value.trim();
+  const ctx=find('canvas').getContext('2d');
+  ctx.scale(2,2);
+  return index=>{
+    const frame=clips[i][index];
+    draw(ctx,frame);
+    find('strong').textContent=(frame.missed?'脱手 · ':'')+(modes[frame.mode]||states[frame.state]||frame.state);
+    find('.signal small').textContent='张力 '+frame.tension+'%　用力 '+frame.effort+'%　生气 '+frame.anger+'%';
+  };
+});
+
+function draw(ctx,frame){
+  const xy=([x,y,z])=>[63+.122*z-.039*x,228-.119*y+.014*x];
+  const p=frame.points.map(xy);
+  ctx.clearRect(0,0,360,258);
+  ctx.lineJoin=ctx.lineCap='round';
+  function line(points,color,width){
+    ctx.beginPath();ctx.moveTo(...points[0]);
+    for(const v of points.slice(1))ctx.lineTo(...v);
+    ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke();
+  }
+  function dot(point,r,color,ring=false){
+    ctx.beginPath();ctx.arc(...point,r,0,Math.PI*2);
+    if(ring){ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke()}
+    else{ctx.fillStyle=color;ctx.fill()}
+  }
+  for(let z=-500;z<=2500;z+=250)line([xy([-1200,0,z]),xy([1200,0,z])],'#dae5e2',1);
+  for(let x=-1000;x<=1000;x+=250)line([xy([x,0,-1000]),xy([x,0,3000])],'#dae5e2',1);
+  const chain=(ids,color,width)=>line(ids.map(j=>p[j]),color,width);
+  chain([1,11,12,13],'#96aeae',7);chain([0,14,15,16,17],'#96aeae',9);
+  chain([0,1],'#28464b',18);chain([1,2,3],'#28464b',9);dot(p[3],14,'#28464b');
+  chain([0,7,8,9,10],'#0b7769',9);chain([1,4,5,6],'#0b7769',7);
+  for(const j of [5,6,8,9])dot(p[j],3,'#b2ebd5');
+  if(frame.grip){
+    const target=xy(frame.grip);
+    ctx.setLineDash([3,4]);line([p[6],target],'#d76b28',2);ctx.setLineDash([]);
+    dot(target,9,'#d76b28',true);
+  }else if(frame.missed){
+    const [x,y]=xy(frame.missed);
+    for(const d of [-6,6])line([[x-6,y-d],[x+6,y+d]],'#bf5420',3);
+  }
+}
+
+const seek=$('seek'),last=clips[0].length-1;
+seek.max=last;
+function show(index){
+  seek.value=index;
+  $('clock').textContent=((index+1)/fps).toFixed(2)+' / '+report[0].seconds.toFixed(2)+' s';
+  for(const paint of cards)paint(index);
+}
+let playing=false,start,position,job;
+function pause(){cancelAnimationFrame(job);playing=false;$('play').textContent='播放'}
+function advance(now){
+  if(!playing)return;
+  position+=Math.max(0,now-start)*fps*Number($('speed').value)/1000;
+  start=now;
+  show(Math.min(last,Math.floor(position)));
+  if(position>=last)pause();
+  else job=requestAnimationFrame(advance);
+}
+$('play').onclick=()=>{
+  if(playing)return pause();
+  playing=true;$('play').textContent='暂停';
+  position=Number(seek.value)===last?0:Number(seek.value);start=performance.now();
+  job=requestAnimationFrame(advance);
+};
+seek.oninput=()=>{pause();show(Number(seek.value))};
+$('reverse').onclick=()=>{pause();show(Math.round((report[0].reverseAt-.4)*fps)-1)};
+$('save').onclick=()=>{
+  review.split=$('split').value||null;
+  if(review.items.some(x=>x.decision==='include'&&(!x.note||!review.split))){
+    $('hint').textContent='请分配整组用途，并填写每条选入原因。';return;
+  }
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(review,null,2)],{type:'application/json'}));
+  link.download='selection.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  $('hint').textContent='清单已生成。用 export 命令传入这份清单即可导出。';
+};
+show(Math.round((report[0].reverseAt+.33)*fps)-1);
+</script>
+</html>
