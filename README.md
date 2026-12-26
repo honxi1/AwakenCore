@@ -2,7 +2,11 @@
 
 **[在线试玩](https://awakencore.mod.zone/)** · [WebXR 双手试播](https://awakencore.mod.zone/?input=auto&xr=try&aa=1) · [引擎文档](core/README.md) · [Windows SDK](core/sdk/README.md)
 
-AwakenCore 是一个人形角色交互引擎。试着牵住角色的手，慢慢往前走，再用更短的时间拉过同样的距离。你会看到她先主动跟上脚步，拉得快时则会被带着走。在这个示例里，宿主告诉引擎抓住了哪里、手怎样移动。引擎逐帧计算角色的步伐、平衡和表情。
+[![慢牵和快拉的并排对比，点击进入 AwakenCore 网页试玩](docs/media/compare-pull.gif)](https://awakencore.mod.zone/)
+
+AwakenCore 是一个人形角色交互引擎。宿主告诉引擎抓住了哪里、手怎样移动。引擎逐帧计算角色的步伐、平衡和表情。
+
+同样把牵引目标往前移动 1.5 米，慢牵 2 秒时角色走了 **4 步**，快拉 0.7 秒时只迈出 **1 步**。步数统计到松手前一帧。[复现实验](#运行第一个示例) · [演示素材与署名](core/examples/playground/NOTICE.txt)
 
 当前开发预览版为 `0.3.0-dev.15`，使用场景协议 v1 和 ABI 1。默认步态为 A。
 
