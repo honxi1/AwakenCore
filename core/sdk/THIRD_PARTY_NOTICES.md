@@ -25,6 +25,7 @@ The optional camera helper, camera models and browser inference runtime are outs
 
 ## Source history and scope
 
-- The solver includes material derived from npc-runtime (06ee9ff). Retain the [original MIT notice](../licenses/npc-runtime-MIT.txt), copyright (c) 2026 npc-runtime contributors.
-- The desktop input and projection headers have historical links to Endfield Poser. Its [AGPL v3 text](../licenses/Endfield-Poser-AGPL-3.0.txt) is included for reference. Source history and corresponding-source obligations must be checked before distributing the runtime.
-- The SDK interface, documentation and example are available under [MIT](../licenses/AwakenCore-SDK-MIT.txt), copyright (c) 2026 honxi1. See LICENSE for the exact scope. The SDK interface license does not grant permission to redistribute the runtime.
+Copyright (c) 2026 honxi1. The runtime, import library and tools are distributed under [AGPL-3.0-only](../licenses/Endfield-Poser-AGPL-3.0.txt). The SDK interface, example and README listed in `LICENSE` are separately available under [MIT](../licenses/AwakenCore-SDK-MIT.txt). See `SOURCE.md` in the SDK for corresponding source and build instructions.
+
+- The solver derives from npc-runtime `06ee9ff`. The scene demo and fall reference code remain under MIT, as does the shared hand interpolation code from TrialDiag. The [original MIT notice](../licenses/npc-runtime-MIT.txt), copyright (c) 2026 npc-runtime contributors, also covers inherited code within modified files.
+- Desktop input, gesture, projection and math headers have historical links to Endfield Poser (AGPL v3), including work credited to poser and poserdv. The performance director originates in AwakenPet.

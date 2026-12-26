@@ -34,4 +34,6 @@ node --test "pose-solver/test/*.test.mjs" "tests/*.test.mjs"
 
 本快照保留 13 个交互点和 19 个轻抚分区。躯干保留普通接触与保护动作，唇部保留几何命中。旧版输入可读取，表演结果可能不同。请用本次源码构建的 SDK 做同版对照，并校验随包的 SHA-256。
 
-现有许可逐项列在 [core/LICENSE](core/LICENSE)。历史代码、依赖和动作素材见[来源与署名](core/NOTICE.md)。本快照尚未公开发布。
+## 许可
+
+Copyright (c) 2026 honxi1。本仓库的自有引擎实现、工具、测试及说明（含本页）采用 [AGPL-3.0-only](LICENSE)。指定的 SDK 接口、协议文档和示例可按 MIT 单独使用。运行库采用 AGPL-3.0-only。历史授权、第三方依赖及动作数据各自保留原条款。详见[适用范围](core/LICENSE)、[来源与署名](core/NOTICE.md)和[求解器包声明](core/pose-solver/NOTICE.md)。

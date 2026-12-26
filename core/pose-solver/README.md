@@ -1,14 +1,16 @@
 # AwakenCore 动作求解器
 
+Copyright (c) 2026 honxi1 · [AGPL-3.0-only](LICENSE) · [历史 MIT、依赖、动作来源与署名](NOTICE.md)
+
 ### 可选牵行步态
 
 场景 v1 的 step 可传入 `gait`，可取 `A`、`B`、`C`。每帧省略时按 A 处理。直接使用 Body 的宿主可设置实例的 `body.gait`。选择 B 时启用平稳单腕牵行的步幅、滚足和重心转移，C 还会联动肩髋、头和空闲手。B 和 C 的进入条件包括持续低张力、方向一致和正常步速。换档保留已开始的迈步与现有抓点。
 
-显示端在身体朝向上叠加姿态的 `gaitYaw`，再应用原有俯仰和 `gaitRoll`，均为弧度，缺省为零。方向只用于骨盆，根运动仍使用原朝向。录制时应同时保留这两个数值。运行 `node --test test/guided-walk.test.mjs` 可检查左右手、步频、切换和急拉回退。
+显示端在身体朝向上叠加姿态的 `gaitYaw`，再应用原有俯仰和 `gaitRoll`，均为弧度，缺省为零。方向只用于骨盆，根运动仍使用原朝向。录制时应同时保留这两个数值。在源码仓的 `core/pose-solver/` 下运行 `node --test test/guided-walk.test.mjs` 可检查左右手、步频、切换和急拉回退。
 
-每个角色使用独立实例。输入观察者和交互事件，输出归一化人形骨骼、根位移和表情。宿主负责骨架重定向、摄像头识别、画面投影和渲染。部署包的构建方法见[仓库说明](../README.md)。
+每个角色使用独立实例。输入观察者和交互事件，输出归一化人形骨骼、根位移和表情。宿主负责骨架重定向、摄像头识别、画面投影和渲染。部署包的构建方法见[仓库说明](https://github.com/honxi1/AwakenCore/blob/main/core/README.md)。
 
-需要叠加情绪、触碰反射或局部表演时，在同一个包中导入 `@awaken-core/pose-solver/performance`。见[表演模块接入](../docs/performance.md)。该入口也可独立接收宿主自有的人形姿态。
+需要叠加情绪、触碰反射或局部表演时，在同一个包中导入 `@awaken-core/pose-solver/performance`。见[表演模块接入](https://github.com/honxi1/AwakenCore/blob/main/core/docs/performance.md)。该入口也可独立接收宿主自有的人形姿态。
 
 ## 双腕固定
 
@@ -34,7 +36,7 @@
 
 ### 世界坐标和录制
 
-`createScene` 返回一个接收场景请求的函数。与 [SDK 场景接口 v1](../sdk/README.md) 共用命令和字段。实例第一次调用需要 `init`，每次 `step` 传入增量秒数。示例从仓库的 `pose-solver` 目录运行。
+`createScene` 返回一个接收场景请求的函数。与 [SDK 场景接口 v1](https://github.com/honxi1/AwakenCore/blob/main/core/sdk/README.md) 共用命令和字段。实例第一次调用需要 `init`，每次 `step` 传入增量秒数。示例从仓库的 `pose-solver` 目录运行。
 
 ```js
 import { createScene } from './src/index.mjs';

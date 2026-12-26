@@ -64,4 +64,4 @@ C 和 C++ 宿主引入 `include/awaken_performance.h`，链接 `lib/AwakenPerfor
 
 ## 第三方组件
 
-运行时内嵌 [QuickJS-ng v0.18.0](https://github.com/quickjs-ng/quickjs/tree/v0.18.0)。SDK 中随附其 MIT 许可 `licenses/quickjs-ng.txt`、[文件级声明](../../licenses/sdk/quickjs-file-notices.txt) 和 [Unicode 许可](../../licenses/sdk/unicode-v3.txt)。[esbuild 0.25.12](https://github.com/evanw/esbuild/tree/v0.25.12) 仅用于构建。SDK 不含角色模型或动捕片段。Copyright (c) 2026 honxi1。本说明、C 接口、C# 绑定及包内协议和示例按 [MIT](../../licenses/AwakenCore-SDK-MIT.txt) 提供。运行库授权见 [LICENSE](../../LICENSE)。[第三方声明](THIRD_PARTY_NOTICES.md)随包提供。
+运行时内嵌 [QuickJS-ng v0.18.0](https://github.com/quickjs-ng/quickjs/tree/v0.18.0)。SDK 中随附其 MIT 许可 `licenses/quickjs-ng.txt`、[文件级声明](../../licenses/sdk/quickjs-file-notices.txt) 和 [Unicode 许可](../../licenses/sdk/unicode-v3.txt)。[esbuild 0.25.12](https://github.com/evanw/esbuild/tree/v0.25.12) 仅用于构建。SDK 不含角色模型或动捕片段。Copyright (c) 2026 honxi1。本说明、C 接口、C# 绑定及包内协议和示例按 [MIT](../../licenses/AwakenCore-SDK-MIT.txt) 提供。运行库采用 AGPL-3.0-only，范围见 [LICENSE](../../LICENSE)。SDK 内的 `SOURCE.md` 说明如何获取对应源码。[第三方声明](THIRD_PARTY_NOTICES.md)随包提供。

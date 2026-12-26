@@ -76,3 +76,39 @@ test('native packaging and both JS lockfile entries agree on the version',()=>{
   assert.equal(pkg.version,read('../sdk/performance/awaken_performance.h').match(/#define AP_SDK_VERSION "([^"]+)"/)[1]);
   assert.equal(pkg.dependencies.three,lock.packages['node_modules/three'].version);
 });
+
+test('the standalone solver keeps its licenses and attribution without repository fixtures',()=>{
+  const pkg=JSON.parse(read('package.json')), lock=JSON.parse(read('package-lock.json'));
+  assert.equal(pkg.license,'AGPL-3.0-only');
+  assert.equal(lock.packages[''].license,pkg.license);
+  assert.equal(pkg.private,true);
+  assert.equal(lock.packages['node_modules/three'].license,'MIT');
+  for(const entry of ['src','bin','licenses','NOTICE.md','LICENSE'])assert.ok(pkg.files.includes(entry));
+  assert.ok(!pkg.files.includes('test'));
+  const agpl=read('../licenses/Endfield-Poser-AGPL-3.0.txt');
+  assert.equal(read('LICENSE'),agpl);
+  assert.equal(read('../../LICENSE').replaceAll('\r\n','\n'),agpl);
+  for(const name of ['npc-runtime-MIT.txt','three-0.180.0-MIT.txt']){
+    assert.equal(read('licenses/'+name),read('../licenses/'+name));
+    assert.ok(read('NOTICE.md').includes('licenses/'+name));
+  }
+  for(const text of ['AGPL-3.0-only','CMU','src/three-adapter/MOTION_NOTICES.md']){
+    assert.ok(read('NOTICE.md').includes(text));
+  }
+});
+
+test('the SDK scope keeps the 11 MIT sources separate from runtime and historical code',()=>{
+  const scope=read('../LICENSE');
+  assert.ok(scope.includes('AGPL-3.0-only'));
+  const sdk=scope.split('Source tree\n')[1].split('Corresponding files')[0];
+  const paths=sdk.trim().split('\n').map(s=>s.trim());
+  assert.deepEqual(paths.sort(),[
+    'sdk/awaken.h','sdk/example.c','sdk/README.md','sdk/performance/awaken_performance.h',
+    'sdk/performance/AwakenPerformance.cs','sdk/performance/example.c','sdk/performance/README.md',
+    'docs/grab-v1.md','docs/performance.md','examples/performance/frame.mjs','examples/interaction.mjs'
+  ].sort());
+  for(const path of paths)assert.ok(read('../'+path).includes('MIT'),path);
+  for(const path of ['shared/hand-tween.mjs','pose-solver/src/scene/demo.mjs','pose-solver/src/motion/fall-reference.mjs']){
+    assert.ok(scope.includes(path));
+  }
+});

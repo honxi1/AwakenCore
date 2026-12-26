@@ -122,4 +122,4 @@ bin\example.exe
 - held_hand、held_part、touch、offer_part、near_part 无目标时为 −1。wave、touch 为单帧事件。state 与 focus 是诊断文本。角色可能因失衡主动脱手，应以 held_part 为准。
 - AC_ARGUMENT 表示指针、相机、位置、结构版本等参数错误，AC_TIME 表示时间非法。这两类错误不会消费该帧。不可用的追踪数据按失联处理，身体仍会更新。AC_RUNTIME 表示内部求解错误，请销毁并重建实例。仅 AC_OK 会写出结果。
 
-Copyright (c) 2026 honxi1。本说明、awaken.h 和 example.c 按 MIT 提供。SDK 内的 LICENSE 列出适用路径，许可全文见包内 licenses/AwakenCore-SDK-MIT.txt。运行库和工具另行授权。[第三方声明](THIRD_PARTY_NOTICES.md)与相应许可随包提供。
+Copyright (c) 2026 honxi1。本说明、awaken.h 和 example.c 按 MIT 提供。SDK 内的 LICENSE 列出适用路径，许可全文见包内 licenses/AwakenCore-SDK-MIT.txt。运行库和随附工具采用 AGPL-3.0-only，SDK 内的 `SOURCE.md` 说明如何获取对应源码。[第三方声明](THIRD_PARTY_NOTICES.md)与相应许可随包提供。

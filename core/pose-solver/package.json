@@ -2,8 +2,16 @@
   "name": "@awaken-core/pose-solver",
   "version": "0.3.0-dev.15",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "AGPL-3.0-only",
+  "author": "honxi1",
   "type": "module",
+  "files": [
+    "bin",
+    "src",
+    "LICENSE",
+    "NOTICE.md",
+    "licenses"
+  ],
   "description": "Host-independent AwakenCore full-body motion and gesture solver",
   "main": "./src/index.mjs",
   "exports": {

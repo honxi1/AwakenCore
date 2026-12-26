@@ -4,6 +4,9 @@
 *.py text eol=lf
 *.ps1 text eol=crlf
 /LICENSE text eol=lf
+/pose-solver/package*.json text eol=lf
+/pose-solver/LICENSE -text whitespace=-blank-at-eof
+/pose-solver/licenses/** -text -whitespace
 # The SDK includes these sources verbatim in its SHA-256 manifest.
 /sdk/**/*.h text eol=lf
 /sdk/**/*.c text eol=lf

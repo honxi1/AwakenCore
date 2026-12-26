@@ -69,4 +69,6 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File cpp-core/tests/run_tests
 
 ## 使用范围
 
-**AwakenCore Engine · Copyright (c) 2026 honxi1**。指定接口、协议与示例采用 MIT，两份指定测试采用 AGPL-3.0-only。未划出的自有实现继续保留权利。详见[逐项范围](LICENSE)及[来源与第三方署名](NOTICE.md)。
+**AwakenCore Engine · Copyright (c) 2026 honxi1**。自有引擎实现、内部头文件、工具、测试及其余自有文档与示例采用 [AGPL-3.0-only](licenses/Endfield-Poser-AGPL-3.0.txt)。指定 SDK 接口、协议文档和示例保留 [MIT](licenses/AwakenCore-SDK-MIT.txt)。详见[逐项范围](LICENSE)及[来源与第三方署名](NOTICE.md)。
+
+求解器的 [npm 包](pose-solver/NOTICE.md)附带适用的许可、历史来源和动作署名，测试留在仓库内运行。包继续禁用 npm 发布。两个 SDK 各有 `LICENSE`、`THIRD_PARTY_NOTICES.md`、`SOURCE.md` 和 `licenses/`。对外分发前请确认接收者可以取得与该构建匹配的完整对应源码，包括所需的依赖源码和构建脚本。

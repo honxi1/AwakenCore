@@ -254,7 +254,6 @@ def package_core(work, output=ROOT/'dist'):
         'README.md': ROOT/'sdk/README.md',
         'THIRD_PARTY_NOTICES.md': ROOT/'sdk/THIRD_PARTY_NOTICES.md',
         'licenses/npc-runtime-MIT.txt': ROOT/'licenses/npc-runtime-MIT.txt',
-        'licenses/Endfield-Poser-AGPL-3.0.txt': ROOT/'licenses/Endfield-Poser-AGPL-3.0.txt',
         'licenses/three.txt': work/'node_modules/three/LICENSE',
         'licenses/json.txt': ROOT/'licenses/nlohmann-json-3.11.3-MIT.txt',
     }
@@ -317,8 +316,48 @@ def check_performance(sdk):
     run(sdk, sys.executable, '-B', ROOT/'tests/native_performance.py', sdk/'bin/AwakenPerformance.dll')
 
 
+def source_guide(product):
+    module = 'core' if product == 'AwakenCore' else 'performance'
+    project = 'https://github.com/honxi1/AwakenCore'
+    # Avoid attributing a local edit, fork or unpacked source tree to a release commit.
+    origin = 'Local build. Supply the matching source tree alongside this SDK.'
+    if (ROOT.parent/'.git').exists() and shutil.which('git'):
+        def git(*args):
+            return subprocess.check_output(['git', *args], cwd=ROOT, stderr=subprocess.DEVNULL).strip()
+        try:
+            url = git('remote', 'get-url', 'origin').decode('utf8').removesuffix('.git')
+            if url in (project, 'git@github.com:honxi1/AwakenCore') and not git('status', '--porcelain', '--', '.'):
+                revision = git('rev-parse', '--verify', 'HEAD').decode('ascii')
+                origin = (f'[Source code]({project}/tree/{revision}/core) · '
+                          f'[Download ZIP]({project}/archive/{revision}.zip)\n\nCommit `{revision}`.')
+        except (OSError, subprocess.CalledProcessError, UnicodeError):
+            pass
+
+    inputs = ('qjs', 'three') if module == 'core' else ('qjs',)
+    deps = '\n'.join(f'- [{key}.tgz]({PACKAGES[key][0]}) · SHA-256 `{PACKAGES[key][1]}`' for key in inputs)
+    return f"""# {product} {VERSION} · Corresponding source
+
+{origin}
+
+Before redistributing this SDK, make the complete matching source available
+to recipients, including the required dependency sources and build scripts.
+Private repository links require access. See [LICENSE](LICENSE) and
+[third-party notices](THIRD_PARTY_NOTICES.md).
+
+From `core/` run `python -B tools/build.py --module {module}` with Python 3.13,
+Node.js 24, MSVC x64 and the Windows SDK. The build script pins and verifies
+its inputs, including the esbuild tool. Runtime dependency sources fetched
+by the build are listed below. Other source inputs are in the source tree.
+
+{deps}
+"""
+
+
 def package(work, job, product, files, notices, verify, out):
     files['LICENSE'] = ROOT/'LICENSE'
+    files['licenses/Endfield-Poser-AGPL-3.0.txt'] = ROOT/'licenses/Endfield-Poser-AGPL-3.0.txt'
+    files['SOURCE.md'] = job/'SOURCE.md'
+    files['SOURCE.md'].write_text(source_guide(product), encoding='utf8', newline='\n')
     files['licenses/AwakenCore-SDK-MIT.txt'] = ROOT/'licenses/AwakenCore-SDK-MIT.txt'
     files['licenses/quickjs-ng.txt'] = work/'qjs/LICENSE'
     for filename in notices:
