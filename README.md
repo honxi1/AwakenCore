@@ -94,3 +94,15 @@ node --test "pose-solver/test/*.test.mjs" "tests/*.test.mjs" "examples/playgroun
 Copyright (c) 2026 honxi1。自有引擎实现、运行库、网页试玩代码、工具、测试和本文档采用 [AGPL-3.0-only](LICENSE)。[许可清单](core/LICENSE)列出的 SDK 接口、协议文档和示例可单独按 [MIT](core/licenses/AwakenCore-SDK-MIT.txt) 使用。
 
 历史代码、第三方依赖、动作数据和模型各自保留原许可。参见[引擎署名](core/NOTICE.md)、[求解器声明](core/pose-solver/NOTICE.md)和[试玩资源说明](core/examples/playground/NOTICE.txt)。
+
+### 推荐署名格式
+
+如果你的项目使用了 AwakenCore，欢迎在「关于」页面、致谢或项目文档中使用以下格式。
+
+```text
+Powered by AwakenCore
+Copyright © 2026 honxi1
+https://github.com/honxi1/AwakenCore
+```
+
+这段署名文案和展示位置可自行选择。分发时仍须按适用许可保留版权声明、许可文本和第三方署名。
