@@ -91,7 +91,9 @@ def toolchain():
                                   env={**os.environ,'VSCMD_SKIP_SENDTELEMETRY':'1'})
     for line in env.decode('utf-16le').splitlines():
         name, eq, value = line.partition('=')
-        if name and eq:
+        # Reassigning inherited empty values on Windows can remove them from
+        # child processes, including empty entries in Git's config environment.
+        if name and eq and os.environ.get(name) != value:
             os.environ[name] = value
 
 
@@ -331,7 +333,7 @@ def source_guide(product):
                 origin = (f'[Source code]({project}/tree/{revision}/core) · '
                           f'[Download ZIP]({project}/archive/{revision}.zip)\n\nCommit `{revision}`.')
         except (OSError, subprocess.CalledProcessError, UnicodeError):
-            pass
+            print("Warning: could not determine the source revision for " + product, file=sys.stderr)
 
     inputs = ('qjs', 'three') if module == 'core' else ('qjs',)
     deps = '\n'.join(f'- [{key}.tgz]({PACKAGES[key][0]}) · SHA-256 `{PACKAGES[key][1]}`' for key in inputs)
