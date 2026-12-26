@@ -1,5 +1,7 @@
 # AwakenCore 互动试玩
 
+[在线试玩](https://awakencore.mod.zone/) · [双手试播](https://awakencore.mod.zone/?input=auto&xr=try&aa=1) · [仅裸手试播](https://awakencore.mod.zone/?input=hands&xr=try&aa=1) · [返回仓库首页](../../../README.md)
+
 浏览器直接运行本仓 `pose-solver` 的场景、交互、表演和模型适配模块。角色为 Vita，默认步态 A。无需游戏、桌宠、私有开发仓、API 密钥或后端服务。
 
 ## 本机运行

@@ -1,10 +1,10 @@
 # AwakenCore Engine
 
-本页命令从 `core/` 目录执行。[仓库首页](../README.md)列出 SDK、交互和[合成回放工具](docs/research.md)入口。
+本页命令从 `core/` 目录执行。[仓库首页](../README.md)提供快速上手步骤。可以先[在线试玩](https://awakencore.mod.zone/)，再对照[网页示例](examples/playground/README.md)和[合成回放工具](docs/research.md)查看角色的反应。
 
 一个可独立运行的人形角色交互引擎。宿主告诉它观察者在哪、手抓住了哪里、目标怎样移动。引擎根据受力、视线、身体姿势和脚下支撑，连续计算角色的反应，返回骨架、表情和接触状态。
 
-本快照沿用 AwakenCore 0.2.0 `9214f0c` 的开发历史，版本为 `0.3.0-dev.15`，保留 ABI 1 和场景协议 v1。dev.15 新增 [ac_step_grab](sdk/README.md#宿主已完成抓取判定时)，供已经完成命中和拖动判定的宿主直接提交抓取事件。这里没有桌宠界面、游戏插件、角色模型、语音服务或大模型密钥。
+本版沿用 AwakenCore 0.2.0 `9214f0c` 的开发历史，版本为 `0.3.0-dev.15`，保留 ABI 1 和场景协议 v1。dev.15 新增 [ac_step_grab](sdk/README.md#宿主已完成抓取判定时)，供已经完成命中和拖动判定的宿主直接提交抓取事件。引擎运行不依赖桌宠、游戏插件或语音服务。网页版在首次构建时单独下载演示模型。
 
 ## 选用引擎模块
 
@@ -55,7 +55,7 @@ node examples/compare-pull.mjs
 安装上面的 npm 依赖后，可在没有游戏、相机和网络服务的环境运行 JavaScript 回归。
 
 ```powershell
-node --test 'pose-solver/test/*.test.mjs' 'tests/*.test.mjs'
+node --test 'pose-solver/test/*.test.mjs' 'tests/*.test.mjs' 'examples/playground/test-*.mjs'
 ```
 
 构建 Windows x64 SDK 使用 Python 3.13、Visual Studio 的 MSVC x64 工具和 Windows SDK。原生构建单独核验依赖，不依赖开发机上已安装的 npm 包。
