@@ -1,0 +1,37 @@
+AwakenCore — 互动试玩
+Copyright (c) 2026 honxi1
+
+引擎与配套试玩代码采用 AGPL-3.0-only，见 licenses/AGPL-3.0-only.txt。
+本页直接加载未压缩的 ES 模块。试玩入口为 index.html、app.mjs、style.css，
+身体、交互与表演实现位于 engine/。构建脚本随附于 source/build.py.txt，源码仓路径为 core/examples/playground/。
+源码仓 https://github.com/honxi1/AwakenCore
+既有许可与第三方材料保留以下条款。
+
+• avatar.mjs 取自 npc-runtime 06ee9ff 的 web/avatar.mjs、web/figure.mjs 中的
+  dollFrames 和 src/poser.mjs 的肩部校准函数，改接 AwakenCore 的骨架编码、
+  表演接口及本地加载路径，新增鞋底高度校正和双腕抓取时的姿态校准。Copyright (c) 2026 npc-runtime contributors。
+  旧版求解器中的 MIT 材料沿用同一份 licenses/npc-runtime-MIT.txt。
+• 求解器及 CMU 测量值的说明见 licenses/solver.txt。三维动作来源、许可链接和
+  修改记录见 licenses/motion.txt。CC BY 3.0、CC BY 4.0 和 CC0 分别适用。
+• Vita 属于 pixiv VRoid Studio β Ver AvatarSample_3，原始模型按 CC0 提供。
+  https://vroid.pixiv.help/hc/en-us/articles/4402614652569
+  https://creativecommons.org/publicdomain/zero/1.0/
+• three.js 0.180.0 和 GLTFLoader、BufferGeometryUtils，MIT，见 licenses/three-0.180.0-MIT.txt。
+  构建时在 three.module.js 的 WebXRManager 中加入可选的 preferWebGLLayer 开关，
+  以便头显使用库内置的 XRWebGLLayer 渲染路径。具体修改见 source/build.py.txt。
+• @pixiv/three-vrm 3.5.5 内含 three-vrm-core、three-vrm-materials-hdr-emissive-multiplier、
+  three-vrm-materials-mtoon、three-vrm-materials-v0compat、three-vrm-node-constraint 和
+  three-vrm-springbone，版权所有者 pixiv Inc.，均采用相同的 MIT，见 licenses/pixiv-MIT.txt。
+
+• 左右手网格来自 WebXR Input Profiles 的 @webxr-input-profiles/assets 1.0.20。
+  随包提供原版 generic-hand/left.glb、right.glb，运行时调整材质和指骨姿势。
+  Copyright (c) 2019 Amazon，MIT，见 licenses/webxr-assets-1.0.20-MIT.txt。
+  https://github.com/immersive-web/webxr-input-profiles/tree/main/packages/assets/profiles/generic-hand
+
+设计参考
+
+• yorshka20 的 web-3d-phys-engine（031087a），动作切换时保留前一段运动的速度。
+  https://github.com/yorshka20/web-3d-phys-engine/blob/031087acca3d24f88742d7b28248fe83dea548ab/packages/animation/src/graph/inertialization.ts
+• Avetis Zakharyan 和 Humanoit contributors 的 Humanoit（31ebd49），足部定位及支撑面检查。
+  https://github.com/azakhary/humanoit/blob/31ebd492d41543327421d4ff33850549b15a675b/src/motion/foot-place.js
+本例用现有骨架与求解器独立实现这些思路，没有打包这两个项目的代码、角色或素材。

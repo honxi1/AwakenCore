@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f4f6ed">
+<title>AwakenCore · 互动试玩</title>
+<link rel="icon" href="./logo.svg">
+<link rel="stylesheet" href="./style.css">
+<script type="importmap">{"imports":{"three":"./vendor/build/three.module.js","three/addons/":"./vendor/examples/jsm/","@pixiv/three-vrm":"./vendor/three-vrm.module.js"}}</script>
+</head>
+<body>
+<main>
+  <canvas id="stage" aria-label="3D 互动场景。按住手腕拖动，拖空白处旋转视角，滚轮缩放。"></canvas>
+  <div id="markers" hidden aria-hidden="true"><span id="leftHand"></span><span id="rightHand"></span></div>
+  <div id="pins" hidden aria-hidden="true"></div>
+  <div id="hold" hidden aria-hidden="true"><i></i><span></span></div>
+  <div id="loading" role="status"><i></i><span>正在载入角色…</span></div>
+</main>
+<header>
+  <div class="brand"><img src="./logo.svg" width="38" height="38" alt="">AwakenCore<small>互动试玩</small></div>
+  <div class="tools">
+    <button id="shoes" hidden>脱鞋</button>
+    <button id="xr" title="在支持 WebXR 的头显中进入沉浸模式"><svg viewBox="0 0 24 24"><path d="M4 6h16l2 2v9l-2 1h-3l-3-3h-4l-3 3H4l-2-1V8Z"/><circle cx="7.5" cy="11.5" r="1.6"/><circle cx="16.5" cy="11.5" r="1.6"/></svg><span>进入 VR</span></button>
+    <button id="reset" title="复位 · R" aria-label="复位"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 6M4 4v6h6"/></svg></button>
+    <button id="help" aria-label="操作说明" title="操作说明"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4.5 2.6Q12 12.5 12 14m0 3v.1"/></svg></button>
+  </div>
+</header>
+<button id="xrNote" hidden aria-live="polite" title="关闭提示"></button>
+<aside>
+  <div class="readout"><i></i><strong id="state">准备中</strong><span id="steps"></span></div>
+  <div id="gaits" role="group" aria-label="步态"><span>步态</span>
+    <button aria-pressed="true" title="原版步态">A</button><button aria-pressed="false" title="平稳牵行">B</button><button aria-pressed="false" title="全身联动">C</button>
+  </div>
+</aside>
+<footer>
+  <p id="hint" aria-live="polite">拉住手腕带她走 · 拖动空白处环绕观察</p>
+  <nav aria-label="动作演示">
+    <button data-mode="free" aria-pressed="true"><svg><path d="m5 4 14 7-6 2-2 6Z"/><path d="m14 14 5 5"/></svg>自由互动</button>
+    <button data-mode="walk"><svg><circle cx="14" cy="4" r="2"/><path d="M6 12l2-4 5-1 3 4 3 1m-6-5-2 7 5 3v4m-6-7-2 5-4 2"/></svg>牵手同行</button>
+    <button data-mode="pull"><svg><path d="M3 9h6M2 13h5m-2 4h4M12 6l6 6-6 6m5-12 5 6-5 6"/></svg>突然拉动</button>
+    <button data-mode="turn"><svg><path d="M5 20V9a6 6 0 0 1 12 0v6m-4-4 4 4 4-4"/></svg>急停转向</button>
+    <button data-mode="fall"><svg><path d="M3 21h18M3 15l5-4 4 1 3-6 5 3M12 12l4 5 4-1"/><circle cx="7" cy="6" r="2"/></svg>失衡起身</button>
+    <button data-mode="guide"><svg><circle cx="12" cy="12" r="9"/><path d="m16 8-3 6-5 2 3-6Z"/></svg>她来带路</button>
+  </nav>
+  <button id="info">Vita · __VERSION__ · 许可与署名</button>
+</footer>
+<dialog id="guide" aria-labelledby="help-title"><button class="close" aria-label="关闭">×</button>
+  <h2 id="help-title">试着牵她走几步</h2>
+  <p>按住手腕慢慢拖动，或把指针停在手边等她回应。按住不动约 0.6 秒，第一圈完成后即可上移提起。再停留 0.75 秒，第二圈完成后固定。双击固定点可解开。</p>
+  <p>轻划头发或点一下肩膀。拖动空白处旋转视角，滚轮缩放。按住角色时滚轮可改变牵引深度。</p>
+  <p>点下方动作观看演示。步态 A 为原版，B 让牵行更平稳，C 增加肩髋和空闲手联动。动作中也能切换。</p>
+  <p>点击“脱鞋”或“穿鞋”切换双脚。进入 VR 后还能分别指向左鞋、右鞋或脚部切换。</p>
+  <p><strong>VR 互动</strong>　面朝空旷处进入 VR。靠近手腕或用指尖射线瞄准，捏合拇指与食指牵手。单手停留约 0.6 秒可提起。头发和肩膀可以轻抚。</p>
+  <p><strong>双手牵引</strong>　每只手抓一个手腕，可以同时抓，也可以先后抓。松开一只，另一只仍能牵住。</p>
+  <p><strong>虚拟双手</strong>　开启手部追踪，抬起手掌左右挥动可打招呼。使用实体手柄时，扳机弯曲食指，握键收拢其余手指，两种按键都能牵手。左侧菜单可复位、穿脱鞋和退出。</p>
+  <p>输入方式　<a href="?input=auto">自动</a> · <a href="?input=hands">仅裸手追踪</a> · <a href="?input=pad">握把驱动双手</a></p>
+  <p id="xrProfiles"><strong id="xrMode"></strong>进入直连模式会先显示青绿底橙色横条。若画面卡顿，可切换轻量模式。<br><a href="?xr=direct">直连平滑</a> · <a href="?xr=compat">直连轻量</a> · <a href="?xr=standard">标准模式</a><br><a href="?xr=try&amp;aa=1">平滑试播 8 秒</a> · <a href="?xr=try">轻量试播 8 秒</a> · <a href="./xr-check.html">色带测试</a></p>
+  <p id="xrReport" hidden></p>
+  <p>按 Esc 松手，按 R 复位。触屏可用单指拖动，双指缩放。</p>
+</dialog>
+<dialog id="about" aria-labelledby="about-title"><button class="close" aria-label="关闭">×</button>
+  <h2 id="about-title">AwakenCore · __VERSION__</h2>
+  <p>© 2026 honxi1。动作与渲染都在你的浏览器内计算。本页无需摄像头、麦克风或游戏连接。</p>
+  <p><a href="licenses/AGPL-3.0-only.txt">AGPL-3.0-only</a> · <a href="NOTICE.txt">完整署名与源码说明</a> · <a href="licenses/motion.txt">动作素材</a></p>
+  <p>Vita 来自 pixiv 的 VRoid Studio β AvatarSample_3，采用 CC0。模型适配基于 <a href="licenses/npc-runtime-MIT.txt">npc-runtime</a>，渲染使用 <a href="licenses/three-0.180.0-MIT.txt">three.js</a> 和 <a href="licenses/pixiv-MIT.txt">three-vrm</a>。</p>
+</dialog>
+<script type="module" src="./app.mjs"></script>
+</body></html>
