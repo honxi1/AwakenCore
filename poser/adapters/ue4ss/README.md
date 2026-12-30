@@ -1,6 +1,8 @@
 # UE4SS 人形适配框架
 
-这里提供通用模块与离线测试。接入一个具体游戏时，宿主需要提供自己的角色配置、桥接和骨名映射。当前支持人形逻辑骨架，不承诺任意游戏即装即用。
+这里提供面向 [UE4SS](https://github.com/UE4SS-RE/RE-UE4SS) 的通用模块与离线测试。接入一个具体游戏时，宿主需要提供自己的角色配置、桥接和骨名映射。当前支持人形逻辑骨架，不承诺任意游戏即装即用。
+
+[比较宿主接入方式](../../README.md#从输入到姿态) · [获取 AwakenCore dev.17 SDK](https://github.com/honxi1/AwakenCore/releases/tag/v0.3.0-dev.17) · [C 接口示例](../../../core/sdk/example.c)
 
 ## 入口与接口
 

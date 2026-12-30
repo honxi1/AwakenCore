@@ -13,6 +13,7 @@
   <a href="https://awakencore.mod.zone/"><strong>在线试玩</strong></a> ·
   <a href="https://awakencore.mod.zone/?input=auto&amp;xr=try&amp;aa=1">WebXR 试播</a> ·
   <a href="#下载与运行">选下载包</a> ·
+  <a href="#游戏适配">游戏适配</a> ·
   <a href="#架构">看架构</a> ·
   <a href="#接入自己的项目">接入项目</a>
 </p>
@@ -27,7 +28,7 @@
 
 **想看带模型的角色，直接[打开网页版](https://awakencore.mod.zone/)。想在 Windows 离线试手感，选 AwakenCore SDK 里的骨架预览器。**
 
-以下是 dev.17 的构建产物。已发布版本和附件以 [GitHub Releases](https://github.com/honxi1/AwakenCore/releases) 为准。线上试玩独立更新，要核对本版行为请用同一提交的源码或构建包。
+以下是 [dev.17 预发布版的附件](https://github.com/honxi1/AwakenCore/releases/tag/v0.3.0-dev.17)。要在《终末地》中使用，请直接看[游戏适配](#游戏适配)。线上试玩独立更新，要核对本版行为请用同一提交的源码或构建包。
 
 | 你想做什么 | 选择 | 到手后怎么用 |
 | --- | --- | --- |
@@ -43,6 +44,14 @@
 - **网页和 Windows 预览器**　对准手腕圆点，直接拖动可以牵引。原地按住约 0.6 秒，等「已锁定」后向上拖动可以提起。按 `Esc` 取消，`R` 复位。
 - **网页版**　锁定后再停留约 0.75 秒可固定，双击固定点解开。拖空白处转动视角，牵引时用滚轮调整深度。可以沿相同路径比较步态 A、B、C，默认 A。
 - **WebXR 实验功能**　用手柄驱动虚拟双手，碰到手腕后按住扳机或握键，另一只手仍可轻触。支持关节追踪的设备也可试[裸手捏合](https://awakencore.mod.zone/?input=hands&xr=try&aa=1)。PICO 4 的实际表现取决于设备和浏览器，退出后可在「操作说明」查看「上次 VR」。[完整操作与排查](core/examples/playground/README.md)
+
+## 游戏适配
+
+| 目标 | 从哪里开始 | 还需要什么 |
+| --- | --- | --- |
+| 在《明日方舟：终末地》里使用 | [EFPoser 0.4.27 桌面预览版](https://github.com/honxi1/Endfield-Poser/releases/tag/v0.4.27-applepie.dev17) · [安装说明](https://github.com/honxi1/Endfield-Poser/tree/v0.4.27-applepie.dev17#下载和使用) | Windows x64 和 [Applepie Manager 0.2.3](https://github.com/zonemodAE/ApplepieManager/releases/tag/v0.2.3)。插件已带 dev.17 求解器，选 **Engine** 即可，无需另装 SDK。已做离线验证，游戏内待实测 |
+| 给 Unreal Engine 游戏写适配 | [UE4SS 通用框架](poser/adapters/ue4ss/README.md) · [UE4SS 上游](https://github.com/UE4SS-RE/RE-UE4SS) | 提供目标游戏的角色配置、骨名映射和 `ac_link` 桥接。当前提供框架和离线测试 |
+| 给其他引擎写适配 | [Poser Core](poser/core/README.md) · [宿主接入示例](poser/README.md#从输入到姿态) | 宿主读取相机和骨骼，用通用库处理输入与抓取，再把引擎结果写回角色 |
 
 ## 架构
 
@@ -77,7 +86,7 @@ flowchart TD
 | C / C++，已有游戏骨架 | 按 [Windows SDK](core/sdk/README.md) 接入 `awaken.h`。`AC_Actor` 返回根位移和 21 个局部旋转。宿主已判定抓取时用 [`ac_step_grab`](core/sdk/README.md#宿主已完成抓取判定时) 提交开始、移动、放手或取消 |
 | 世界坐标或独立进程 | 用 `AC_Scene` 或 `AwakenCoreHost.exe`，传入米制世界坐标与本帧秒数 `dt`。Node 的 `local-solver.mjs` 使用角色 `tick` 协议。[两种入口与时钟](core/docs/architecture.md#两种入口) |
 | 已有动画的 C# / Unity 项目 | Windows x64 下使用 [AwakenPerformance](core/sdk/performance/README.md) 的 DLL 与 `bindings/AwakenPerformance.cs`，每个角色保留一个实例。Unity 播放器与 IL2CPP 仍需在目标项目验证 |
-| 自建游戏宿主 | [Poser Core](poser/core/README.md) 提供 C++17 输入、投影、抓取、姿态时间线和连接管理。[UE4SS 框架](poser/adapters/ue4ss/README.md) 提供 Lua 会话和鼠标适配，开发者需提供游戏配置、骨名映射和 `ac_link` 桥接 |
+| 自建游戏宿主 | 从[宿主接入示例](poser/README.md#从输入到姿态)对照 EFPoser 的本机进程和 UE4SS 的原生桥接，选择[角色接口或场景接口](core/docs/architecture.md#两种入口) |
 
 这里提供通用宿主源码与离线测试。仓库不含特定游戏的安装包、游戏角色、衣物资源或专用校准数据。网页演示模型在构建时另行下载。支撑回传示例使用模拟播放回执，可离线运行，无需对话或语音服务。
 

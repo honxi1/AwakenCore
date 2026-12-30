@@ -2,6 +2,8 @@
 
 C++17 通用宿主基础库。游戏线程、相机、骨骼访问和插件入口由接入方提供。核心库不会启动游戏、引擎进程或接管游戏对象。
 
+[对照 EFPoser 和 UE4SS 的接入方式](../README.md#从输入到姿态) · [抓取协议](../../core/docs/grab-v1.md) · [AwakenCore SDK](../../core/sdk/README.md)
+
 ## 独立构建
 
 从仓库根目录执行。需要 C++17 和线程支持，默认复用仓内 `core/cpp-core/third_party/nlohmann/json.hpp`。单独取出本库时用 `-DPOSER_JSON_INCLUDE_DIR=<路径>` 指向包含 nlohmann 子目录的位置。
