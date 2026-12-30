@@ -79,7 +79,7 @@ export function reactToPull(actor,offset) {
   return false;
 }
 
-export function balance(actor) {
+export function balance(actor,push) {
   const g = actor.grip;
   let load;
   let force = zero(), direction = actor.yaw, crouch = 0, shoulderRoll = 0;
@@ -132,6 +132,11 @@ export function balance(actor) {
     }
   }
   ({force,direction} = actor.initiative.drive(actor,force,direction));
+  // A free hand can transfer momentum without creating a grab or changing
+  // facing. The same ground damping, stance limits and stride planner below
+  // absorb the load. No pressure survives into the next input interval.
+  if(push&&!g)force=push;
+  else if(push&&actor.contactField)force=add(force,push);
   direction += turn;
   actor.attentionWeight = approach(actor.attentionWeight,offer,8,DT);
   actor.startle *= Math.exp(-DT*4.6);

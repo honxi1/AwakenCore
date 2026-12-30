@@ -1,4 +1,4 @@
-# AwakenCore 0.3.0-dev.15 • Third party notices
+# AwakenCore 0.3.0-dev.17 • Third party notices
 
 The following components are incorporated in the runtime. Their respective notices and permission terms accompany this package.
 

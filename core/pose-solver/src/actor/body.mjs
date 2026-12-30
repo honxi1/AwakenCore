@@ -7,6 +7,7 @@ import {CameraPartner} from '../behavior/camera-partner.mjs';
 import {AnkleGrab} from '../motion/ankle-grab.mjs';
 import {JointGrab} from '../motion/joint-grab.mjs';
 import {RigidLift} from '../motion/rigid-lift.mjs';
+import {ContactSupport} from '../motion/contact-support.mjs';
 import {AnchorSuspension} from '../motion/anchor-suspension.mjs';
 import {applyLifeLayer, canPetHead, lifeExertionSnapshot, noticeLifeLayer, pinnedParts} from './life-layer.mjs';
 import {Stride} from '../motion/stride.mjs';
@@ -140,6 +141,39 @@ export class Body {
     return !pinnedParts(this).has(part);
   }
 
+  get palmSupport(){
+    const pad=this.lift?.doll?.palmState;
+    return this.anchors?.support??(pad?.live.length?pad:undefined);
+  }
+
+  sampleSupport(palms,surfaces,dt) {
+    if(this.anchors){
+      this.support=null;
+      return this.anchors.sampleSupport(palms,surfaces,dt);
+    }
+    if(this.lift?.doll&&this.grip?.rigid&&!this.lift.rise){
+      this.support=null;
+      return this.lift.doll.samplePalms(palms,surfaces,dt);
+    }
+    if(!palms||this.grip||this.lift||this.recovery){
+      this.support=null;
+      return;
+    }
+    const s=this.support??=new ContactSupport();
+    return s.prepare(palms,surfaces,dt)?s:undefined;
+  }
+
+  carry(support) {
+    if(this.grip||this.lift||this.recovery||this.anchors)return;
+    this.initiative.finish(this);
+    this.interruptOffer();
+    this.offerTail=this.gesture=this.wristRelease=this.hand=null;
+    this.tension=this.reach=0;
+    this.anchors=new AnchorSuspension(this);
+    this.anchors.carry(this,support);
+    this.support=null;
+  }
+
   pin(part, target = this.pose[part], opts = {}) {
     const rope = opts?.rope ?? 0;
     if (!interactionPoints.includes(part) || !validTarget(target) ||
@@ -188,7 +222,7 @@ export class Body {
 
   grab(part, point = this.pose[part], arm) {
     if (this.anchors) {
-      if (!this.anchors.count || !this.anchors.grab(part, point)) return false;
+      if ((!this.anchors.count&&!this.anchors.support) || !this.anchors.grab(part, point)) return false;
       this.grip = {part, rigid:true, target:[...point], guidance:{mode:'none'}};
       return true;
     }
@@ -285,7 +319,16 @@ export class Body {
       return;
     }
     if (g.rigid) {
+      const pad=this.palmSupport;
       this.lift.release();
+      if(pad){
+        // Keep the free hand and the moving skeleton. No second calibration
+        // or new target is created when a lifted wrist is released.
+        this.anchors=new AnchorSuspension(this,this.lift);
+        this.anchors.adoptLiftDoll(this);
+        this.anchors.support=pad;
+        this.lift=null;
+      }
       this.grip = null;
       this.attention.partner?.interact(this.time);
       return;
@@ -324,7 +367,7 @@ export class Body {
     return this.grip ? 'hold' : 'idle';
   }
 
-  advance(seconds, onStep, beforeStep) {
+  advance(seconds, onStep, beforeStep, push) {
     if (!Number.isFinite(seconds) || seconds < 0) return this.pose;
     // Discard stale wall time on resume; never integrate one giant impulse.
     const interval = Math.min(MAX_STEP, seconds);
@@ -380,7 +423,7 @@ export class Body {
       if (this.offerTail && !this.offerTail.advance(this,DT)) this.offerTail = null;
       if (this.gesture && this.time - this.gesture.start > 1.35) this.gesture = null;
       this.stimulus = this.grip?.stimulus ?? this.scene?.(this.time,this.pose) ?? null;
-      if (!this.recovery) balance(this);
+      if (!this.recovery) balance(this,push);
       if (this.recovery) recover(this,DT);
       this.solve();
       onStep?.(this);

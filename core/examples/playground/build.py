@@ -59,9 +59,10 @@ def build(offline):
     for name in ("hand-left.glb", "hand-right.glb"):
         files["assets/" + name] = fetch(name, offline)
     files["licenses/webxr-assets-1.0.20-MIT.txt"] = fetch("webxr-assets-1.0.20-MIT.txt", offline)
-    for name in ("index.html", "app.mjs", "stage.mjs", "avatar.mjs", "footwear.mjs", "transition.mjs",
-                 "spatial.mjs", "xr.mjs", "xr-direct.mjs", "xr-check.html", "xr-check.mjs",
-                 "xr-hands.mjs", "xr-move.mjs", "style.css", "logo.svg", "NOTICE.txt"):
+    for name in ("index.html", "app.mjs", "stage.mjs", "avatar.mjs", "transition.mjs",
+                 "spatial.mjs", "hand-contact.mjs", "hand-fit.mjs", "body-surface.mjs", "xr-surface.mjs",
+                 "xr.mjs", "xr-direct.mjs", "xr-check.html", "xr-check.mjs",
+                 "xr-hands.mjs", "xr-join.mjs", "xr-move.mjs", "xr-haptics.mjs", "xr-pins.mjs", "style.css", "logo.svg", "NOTICE.txt"):
         files[name] = (HERE / name).read_bytes().replace(b"\r\n", b"\n")
     files["index.html"] = files["index.html"].replace(b"__VERSION__", version.encode())
     # Only follow imported modules. Never traverse working directories or local settings.
@@ -115,8 +116,12 @@ def build(offline):
     original = page.split(b'<script type="importmap">')[1].split(b"</script>")[0]
     mapping = json.loads(original)
     mapping["imports"]["three"] = versioned("vendor/build/three.module.js")
-    for name in ("stage.mjs", "xr.mjs", "xr-direct.mjs", "xr-hands.mjs", "xr-move.mjs"):
-        mapping["imports"]["./" + name] = versioned(name)
+    # Import maps resolve relative paths inside nested modules too. Version
+    # each emitted dependency, so a cached parent still gets the new solver.
+    # The two HTML entry scripts receive their URLs directly below.
+    for name in sorted(files):
+        if name.endswith(".mjs") and name not in ("app.mjs", "xr-check.mjs"):
+            mapping["imports"]["./" + name] = versioned(name)
     imports = json.dumps(mapping, separators=(",", ":")).encode()
     page = page.replace(original, imports)
     for name in ("style.css", "app.mjs"):

@@ -1,5 +1,5 @@
 import {createScene} from '../scene/index.mjs';
-import {validArmSample,validAnchor} from '../scene/request.mjs';
+import {validArmSample,validAnchor,validCommand,validContacts,validBalanceTarget} from '../scene/request.mjs';
 import {resolveJointLimits} from '../model/joint-limits.mjs';
 import {createPerformance} from '../performance/index.mjs';
 import {applyAvoidance} from '../interaction/partner-input.mjs';
@@ -7,7 +7,7 @@ import {HZ} from '../model/time.mjs';
 import {interactionPoints} from '../model/interaction-points.mjs';
 
 const schema='awaken-research/v1';
-const sceneKeys=['dt','commands','observer','view','restYaw','partner','performance'];
+const sceneKeys=['dt','commands','observer','view','restYaw','partner','performance','push','gait','surfaces','palms','balanceTarget'];
 const actingKeys=['now','events','interaction','contact','view','action','commands','avoidance'];
 const limb=['upper','fore','thigh','shin'];
 const hit=['part','zone','side','since','x','y','x0','y0','moved','locked','grabbed',
@@ -18,7 +18,7 @@ const nested={
   partner:['enabled','busy','take','pauseIdle','walkRoom','evade'],
   avoidance:['phase','side','evade','fear','disgust'],
   performance:contact,contact,interaction:['hover','tap','tapSide','cursor','previewed','motion',
-    'press','surface','retireArms','fear','touchStyle'],
+    'press','surface','retireArms','fear','touchStyle','touches'],
   press:hit,tap:hit,stroke:['time','side','depth'],cursor:['x','y'],surface:['zone'],motion:['now'],
   view:['points','eyeCenter','bearing','scale','right','up'],points:interactionPoints,
 };
@@ -44,22 +44,44 @@ export function copy(value){
   }));
 }
 
+// Input contacts can reference a camera or a mesh. Keep the validated
+// measurements only. Left/right here name hands, not rig segments.
+function handInputs(value,palm){
+  const hands={};
+  for(const side of ['left','right']){
+    if(!Object.hasOwn(value,side))continue;
+    const sample=value[side];
+    hands[side]=palm ? {point:[...sample.point],back:[...sample.back]} :
+      sample.map(({site,link,point,normal,depth,velocity,face,swept,impact})=>({
+        site,link,point:[...point],normal:[...normal],depth,
+        velocity:velocity&&[...velocity],face,swept,impact
+      }));
+  }
+  return hands;
+}
+
 function fields(source,keys){
   if(!object(source))throw new TypeError('Expected a request object');
   const result={};
   for(const key of keys){
     if(!Object.hasOwn(source,key))continue;
     const v=source[key];
-    if(key==='jointLimits'){
+    if((key==='palms'||key==='surfaces')&&v!==undefined){
+      result[key]=handInputs(v,key==='palms');
+    }else if(key==='jointLimits'){
       if(!resolveJointLimits(copy({value:v}).value))throw new TypeError('Invalid joint limits');
       result[key]=v;
     }else if(key==='events'&&Array.isArray(v)){
       result.events=v.map(e=>fields(e,['type','x','y','zone','side','previewed','delta']));
+    }else if(key==='touches'&&Array.isArray(v)){
+      result.touches=v.map(t=>fields(t,['hand','source','part','zone','side','since','point','normal','velocity','depth']));
     }else if(key==='commands'&&Array.isArray(v)){
       // Keep the arm vectors only. A host's mesh, camera or picking metadata
       // must not enter a take through a nested command argument.
       result.commands=v.map(c=>{
         if(!Array.isArray(c))throw new TypeError('Expected a command array');
+        if(c[0]==='touch' && c.length===3 && validCommand(c))
+          return [c[0],c[1],{projected:c[2].projected}];
         if(c[0]==='pin' && c.length===4 && validAnchor(c))
           return [c[0],c[1],[...c[2]],fields(c[3],['rope'])];
         if(c[0]==='grab' && c.length===3 && typeof c[1]==='string' && validArmSample(c[2]))
@@ -82,8 +104,12 @@ function fields(source,keys){
 
 // Both the replayable recorder and the streaming research view must exclude
 // renderer references and host-private metadata from the same request fields.
-export const recordingInit=input=>fields(input,['trial','rig','performance','jointLimits','hoverReach','idleSeed']);
-export const recordingStep=input=>fields(input,sceneKeys);
+export const recordingInit=input=>fields(input,['trial','rig','performance','jointLimits','hoverReach','idleSeed','stationaryIdle']);
+export function recordingStep(input){
+  if(!object(input)||!validContacts(input))throw new TypeError('Invalid scene contact request');
+  if(!validBalanceTarget(input.balanceTarget))throw new TypeError('Invalid balance target');
+  return fields(input,sceneKeys);
+}
 
 function player({init,performance,seed}){
   const scene=createScene();
@@ -157,10 +183,14 @@ function difference(a,b,path){
 
 // Compare actual new outputs, including attention and performance. A recorded
 // pose is never fed back to the solver to manufacture agreement.
-export function replay(take){
+// Optional independent replies come from the unfiltered scene with
+// capture:true. Record and replay can agree on the same missing input.
+export function replay(take,{reference}={}){
   const {ticks,count,...meta}=take;
   if(!Array.isArray(ticks)||!count||count!==ticks.length||difference(meta,header(meta),'header'))
     throw new TypeError('Unknown or incomplete recording');
+  if(reference!==undefined&&(!Array.isArray(reference)||reference.length!==count))
+    throw new TypeError('Expected one scene reference per packet');
   const advance=player(meta);
   for(const [index,tick] of ticks.entries()){
     const {input,mark,presentation,...expected}=tick;
@@ -171,6 +201,13 @@ export function replay(take){
     const actual=copy(advance(copy(input),meta.performance?copy(presentation):undefined));
     const path=difference(expected,actual,'output');
     if(path)return {ok:false,index,path};
+    if(reference){
+      const reply=reference[index];
+      if(reply?.v!==1||!reply.frame||!Array.isArray(reply.samples))
+        throw new TypeError('Invalid scene reference at packet '+index);
+      const mismatch=difference(copy(reply),{...actual.display,samples:actual.samples},'reference');
+      if(mismatch)return {ok:false,index,path:mismatch};
+    }
   }
   return {ok:true,count};
 }

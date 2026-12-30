@@ -57,6 +57,13 @@ v1 的 `interaction.touchStyle` 可省略，也接受 `cover` 或 `warm`。腰�
 
 示例接触部位包括 `head/cheek`、`head/hair`、`hips/waist`、`leftHand/fingers`。宿主将射线命中、控制器或触摸输入转成部位和时间。传入普通数据，保留网格、材质、对象句柄和回调在宿主侧。协议错误返回 `{"v":1,"error":"invalid_request"}`。
 
+VR 等空间输入可在 v1 的 `interaction.touches` 传入每只手当前的轻触。省略或传空数组表示两手都已离开。最多两项，`hand` 分别为 `left` 和 `right`，与主指针 `press` 独立。一个手腕被牵住时，空出的手仍可触碰头发。只传可用于显示的接触数据，抓取和固定仍使用原来的场景指令。
+
+- `source` 为 `thumb`、`index`、`middle`、`ring`、`little` 或 `palm`。`part/zone` 可用 `head/hair`、`head/forehead`、`head/cheek`、`head/chin`、`chest/collar`、`chest/chest`、`hips/belly`、`hips/waist`、`hips/back`，以及带 `left` 或 `right` 前缀的 `Hand/palm`、`Shoulder/shoulder`、`Elbow/upperArm`、`Elbow/forearm`、`Knee/thigh` 和 `Knee/shin`。例如左小腿使用 `leftKnee/shin`。
+- `head/cheek` 可传 `side`。角色左脸为 `1`，右脸为 `-1`，与使用哪只手无关。省略时由接触点与头部朝向估算。跨左右脸时重设 `since`。头部、躯干正面和掌面轻触不会创建抓取指令，牵手仍由手腕输入发起。
+- `since` 是接触开始的毫秒时间，与 `now` 同一时钟。`point` 是角色表面的世界坐标（米），`normal` 是朝外单位法向，`velocity` 是手的世界速度（米/秒）。三者均为三维数组。`depth` 是非负接触深度（米，最大 0.25）。新接触或换指时速度归零。
+- 同时抚摸头部时取较强的回应。左右手独立淡出。抬手、追踪中断或失焦时清除对应采样，整场暂停用 `suspend`。
+
 ### 输出
 
 | 字段 | 使用方式 |

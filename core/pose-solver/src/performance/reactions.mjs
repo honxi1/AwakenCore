@@ -23,19 +23,24 @@ export class Reactions {
   blinkAt=-Infinity;
   nextBlink=0;
   strokeSide=0;
+  releasedSide=0;
   strokeDepth=0;
+  releasedDepth=0;
+  strokeSince=null;
 
   update(scene, pose, interaction, view, now, dt) {
     const {frame,attention}=scene;
     const {press,hover,cursor}=interaction;
     const physical=frame.recovery || pose.expression || pose.ragdoll || pose.rigid ||
-      pose.seated || pose.support || pose.brace;
+      pose.seated || pose.support || pose.brace ||
+      pose.leftSupport || pose.rightSupport || pose.leftBrace || pose.rightBrace;
     const approach=hover==='head' && cursor && attention?.visible && !attention.event;
     // The physical solver owns the complete pose throughout a fall or lift.
     if(physical || frame.state!=='idle' || frame.grip || pose.offer || pose.held){
       this.faceSince=null;
       this.pet=this.lean=this.look=this.eyes=this.eyesY=this.attentionWeight=0;
-      this.strokeDepth=this.strokeSide=0;
+      this.strokeDepth=this.releasedDepth=this.strokeSide=this.releasedSide=0;
+      this.strokeSince=null;
       this.guarded=false;
       if(!physical && !pose.offer && pose.gaze.wide>.01)
         return {...pose,expression:{surprise:.7*pose.gaze.wide}};
@@ -44,14 +49,25 @@ export class Reactions {
     const stroking=!!(press?.stroke && now-press.stroke.time<190);
     const resting=!!(canPet(press) && !press.moved && !press.grabbed && !press.locked && now-press.since>=450);
     const petting=stroking || resting;
-    if(stroking){
-      this.strokeSide=mix(this.strokeSide,press.stroke.side,1-Math.exp(-12*dt));
-    }else if(resting){
-      this.strokeSide=mix(this.strokeSide,(press.side||0)*.25,1-Math.exp(-4*dt));
-    }
     this.guarded=false;
     const follow=(a,b,rate)=>mix(a,b,1-Math.exp(-dt*rate));
-    this.strokeDepth=follow(this.strokeDepth,stroking?clamp(press.stroke.depth??0,-1,1):0,9);
+    // Keep the old tilt at its actual release weight. A fresh press must
+    // never amplify it again as pet rises, even after a short pause.
+    const rate=stroking?12:resting?4:4.5;
+    // A release can have zero duration or share a frame with a new down.
+    if(!petting || this.strokeSince!==press.since){
+      this.releasedSide+=this.strokeSide*this.pet;
+      this.releasedDepth+=this.strokeDepth*this.pet;
+      this.strokeSide=this.strokeDepth=0;
+    }
+    this.strokeSince=petting?press.since:null;
+    if(petting){
+      this.strokeSide=follow(this.strokeSide,stroking?press.stroke.side:(press.side||0)*.25,rate);
+      this.strokeDepth=follow(this.strokeDepth,stroking?clamp(press.stroke.depth??0,-1,1):0,9);
+    }
+    this.releasedSide=follow(this.releasedSide,0,rate);
+    // The original depth and pet weight decayed together on release.
+    this.releasedDepth=follow(this.releasedDepth,0,9+4.5);
     this.pet=follow(this.pet,petting ? 1 : 0,petting ? 9 : 4.5);
     let aim=0, aimY=0;
     const head=approach && view?.scale>0 &&
@@ -83,15 +99,20 @@ export class Reactions {
     const pet=this.pet;
     const surprise=.74*(pose.gaze.wide??0)*(1-pet);
     if(!tracking && Math.abs(this.eyes)+Math.abs(this.look)+this.lean+
-        this.attentionWeight+pet+reflex+surprise<.002)return pose;
+        this.attentionWeight+pet+reflex+surprise<.002){
+      this.releasedSide=this.releasedDepth=0;
+      return pose;
+    }
     const p={...pose,gaze:{...pose.gaze}};
     p.gaze.blink=Math.max(p.gaze.blink,.97*smooth(pet),reflex);
     p.gaze.x=clamp((1-pet)*mix(p.gaze.x,.48*this.eyes,.83*this.attentionWeight),-1,1);
     p.gaze.y=(1-pet)*mix(p.gaze.y,.48*this.eyesY,.87*this.attentionWeight);
     p.headYaw+=.16*this.look;
-    p.headYaw+=delta(p.headYaw,p.yaw+.23*this.strokeSide)*pet;
-    p.headPitch=mix(p.headPitch-.115*this.lean+.052*this.eyesY*this.lean,.24+.16*this.strokeDepth,pet);
-    p.roll=(p.roll??0)+.29*this.strokeSide*pet;
+    const side=this.strokeSide+(pet?this.releasedSide/pet:0);
+    p.headYaw+=delta(p.headYaw,p.yaw+.23*side)*pet;
+    p.headPitch=mix(p.headPitch-.115*this.lean+.052*this.eyesY*this.lean,.24+.16*this.strokeDepth,pet)
+      +.16*this.releasedDepth;
+    p.roll=(p.roll??0)+.29*side*pet;
     if(surprise>.01)p.expression={surprise};
     else if(pet>.001)p.offer={weight:0,smile:.86*pet};
     return p;

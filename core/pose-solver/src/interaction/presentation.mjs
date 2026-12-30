@@ -3,8 +3,10 @@
 export function boundedEvents(events) {
   if (events.length<=128) return events;
   const fixed=[], moves=[];
-  let peak=-1, distance=-1;
+  let peak=-1, distance=-1, cancel=-1, suspend=-1;
   for (const [index,e] of events.entries()) {
+    if (e.type==='cancel') cancel=index;
+    if (e.type==='suspend') suspend=index;
     if (e.type!=='move') {fixed.push(index);continue;}
     moves.push(index);
     if (e.delta) {
@@ -12,9 +14,15 @@ export function boundedEvents(events) {
       if (d>distance) {peak=index;distance=d;}
     }
   }
-  const keep=moves.slice(-Math.max(1,128-fixed.length));
+  if (fixed.length>=128) {
+    // Repeated leave/up events must never crowd out a focus reset.
+    const resets=[cancel,suspend].filter(i=>i>=0);
+    const tail=fixed.filter(i=>i!==cancel && i!==suspend).slice(resets.length-128);
+    return resets.concat(tail).sort((a,b)=>a-b).map(i=>events[i]);
+  }
+  const keep=moves.slice(fixed.length-128);
   if (peak>=0 && peak<keep[0]) keep[0]=peak;
-  const indices=fixed.length>=128 ? fixed.slice(-128) : fixed.concat(keep).sort((a,b)=>a-b);
+  const indices=fixed.concat(keep).sort((a,b)=>a-b);
   return indices.map(index=>events[index]);
 }
 
@@ -41,9 +49,16 @@ export function presentationInput(sample,contact,canRetireArms=false){
   // These two sites use the slower stroke recognizer. The v1 timing hint
   // must not be sent as a blanket opt-in on other contacts.
   const delayedGuard=press?.zone==='waist' || press?.zone==='hipBack';
+  // Two independent hand samples are display input, never drag commands.
+  // Do not retain XRInputSource keys, mutable joint buffers or mesh objects.
+  const touches=view.touches?.length?view.touches.map(
+    ({hand,source,part,zone,side,since,point,normal,depth,velocity})=>
+      ({hand,source,part,zone,...(zone==='cheek'&&side!==undefined?{side}:{}),
+        since,point:[...point],normal:[...normal],depth,velocity:[...velocity]})):null;
   const {attention,offer,turning,lift}=scene;
   return {v:1,op:'step',dt,now,frame,scene:{attention,offer,turning,lift},events,commands,action,contact,
     interaction:{hover,tap,tapSide,cursor,previewed,motion,press,fear:!!sample.fear,
+      ...(touches?{touches}:{}),
       ...(delayedGuard?{touchStyle:'warm'}:{}),
       surface:surface && {zone:surface.zone},
       retireArms:canRetireArms && events.some(e=>e.type==='down')},

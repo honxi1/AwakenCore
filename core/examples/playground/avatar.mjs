@@ -3,7 +3,6 @@
 // Adapted from npc-runtime 06ee9ff (web/avatar.mjs, web/figure.mjs and src/poser.mjs).
 // Use AwakenCore bones, pose encoder and presentation hooks. See licenses/npc-runtime-MIT.txt.
 import * as T from 'three';
-import {fitShoes,footwearMesh} from './footwear.mjs';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {VRMLoaderPlugin, VRMUtils} from '@pixiv/three-vrm';
 import {chain, clamp, dot, ease, mix, mul, sub} from './engine/model/math.mjs';
@@ -221,7 +220,6 @@ function shoeSurface(group,raw,side) {
     if (!mesh.isSkinnedMesh) return;
     const {skinIndex,skinWeight} = mesh.geometry.attributes;
     if (!skinIndex || !skinWeight) return;
-    const outsole=footwearMesh(mesh);
     const ids = mesh.skeleton.bones.map(b=>b===foot || b===toe);
     if (!ids.includes(true)) return;
     for (let i=0;i<skinIndex.count;i++) {
@@ -235,7 +233,7 @@ function shoeSurface(group,raw,side) {
       // to the shin. Retain the full ankle seam for those contacts.
       if (w<.5 && (w<.001 || w+calf<.99)) continue;
       const point = mesh.getVertexPosition(i,new T.Vector3()).applyMatrix4(mesh.matrixWorld).sub(pivot);
-      if (point.lengthSq()<.16) surface.push({point,calf,outsole});
+      if (point.lengthSq()<.16) surface.push({point,calf});
     }
   });
   return surface;
@@ -370,10 +368,46 @@ function heldWrist(p,arm) {
 
 // A single translation cannot align two different shoulder widths. Reach
 // from each displayed shoulder and fade just the freed hand into the pose.
-function fitWrist({pin,release,upper,lower,hand,a,b}) {
+function fitArmPins({pin,release,upper,lower,hand,a,b,collar,elbowPin,elbowRelease,shoulderPinned}) {
   const base = pos(upper), wrist = pos(hand);
-  const goal = pin.clone().lerp(wrist,ease(release/.20));
+  const goal = pin?.clone().lerp(wrist,ease(release/.20));
   const pole = pos(lower).sub(base).projectOnPlane(wrist.sub(base).normalize());
+  if (elbowPin) {
+    // Resolve the shoulder socket first so the elbow stays in room space
+    // while the torso settles. Keep the original wrist the hard endpoint.
+    const weight = 1-ease(elbowRelease/.20);
+    const elbow = elbowPin.clone();
+    if (pin && !release && elbow.distanceToSquared(goal)>1e-8)
+      elbow.sub(goal).setLength(b).add(goal);
+    if (collar && !shoulderPinned) {
+      const origin = pos(collar), lever = base.clone().sub(origin);
+      if (lever.lengthSq()>1e-8) {
+        const [socket] = chain(origin.toArray(),elbow.toArray(),lever.toArray(),lever.length(),a);
+        const before = rot(upper), start = collar.quaternion.clone();
+        aim(collar,upper,socket);
+        const angle = start.angleTo(collar.quaternion);
+        // Limit the shrug on an unreachable or nearly folded chain.
+        const fraction = angle>Math.PI/4 ? (Math.PI/4)/angle : 1;
+        collar.quaternion.slerp(start,1-weight*fraction);
+        upper.quaternion.copy(rot(upper.parent).invert().multiply(before));
+      }
+    }
+    if (!pin || release) {
+      const before = rot(lower), orientation = pin && rot(hand);
+      aim(upper,lower,pos(lower).lerp(elbow,weight).toArray());
+      lower.quaternion.copy(rot(upper).invert().multiply(before));
+      if (pin) {
+        // Release toward the free wrist relative to the corrected elbow.
+        // The uncorrected wrist would jump on the last blend frame.
+        const rest = lower.quaternion.clone();
+        aim(lower,hand,pin.toArray());
+        lower.quaternion.slerp(rest,ease(release/.20));
+        hand.quaternion.copy(rot(lower).invert().multiply(orientation));
+      }
+      return;
+    }
+    pole.lerp(elbow.sub(pos(upper)),weight);
+  }
   placeLimb(upper,lower,hand,goal.toArray(),pole.toArray(),a,b);
 }
 
@@ -399,7 +433,7 @@ function steadyGrip(arm,p,dt) {
 // so the visible hand remains exactly on the pin or the floor.
 function swivelElbow(arm,p,shaft,chain,dt) {
   const {side,upper,axis,a,b} = arm;
-  if (p.rigid.part===side+'Elbow') {
+  if (arm.elbowPin || p.rigid.part===side+'Elbow') {
     arm.swivel = 0;
     return;
   }
@@ -481,7 +515,7 @@ function guideArm(arm,p,dt) {
   swivelElbow(arm,p,shaft,chain,dt);
   const direction = axis.clone().applyQuaternion(local);
   const follow = p.rigid.part===side+'Elbow' ?
-    (p.ragdoll ?? 0)*T.MathUtils.smoothstep(pos(lower).y,.29,.55) : 0;
+    (p.ragdoll ?? 0)*T.MathUtils.smoothstep(pos(lower).y,.29,.55)*(arm.pin ? ease(arm.release/.20) : 1) : 0;
   followElbow(arm,shaft,forearm,hinge,direction,follow,dt);
   const swing = new T.Quaternion().setFromUnitVectors(axis,direction);
   const roll = swing.clone().invert().multiply(local);
@@ -748,8 +782,7 @@ function fit(vrm,parser) {
     // Rotate the hip socket offset with the pelvis, even on a VRM0 bind pose.
     pelvis.setFromEuler(angles.set(p.pelvisPitch ?? 0,p.yaw,0,'YXZ'));
     group.position.fromArray(p.hips).sub(root).sub(center.clone().applyQuaternion(pelvis));
-    const standing=(1-(p.rigid?.weight??0))*(1-(p.support??0))*(1-(p.ragdoll??0));
-    group.position.y += shoes-standing*Math.max(...legs.map(l=>l.drop));
+    group.position.y += shoes;
     // Allow for shoe height and the avatar's torso. Kneel over the forefoot
     // or sit on the hips, then tip the spine to let both palms reach support.
     // Unload before the first ankle swings underneath the hip. Holding the
@@ -839,7 +872,6 @@ function fit(vrm,parser) {
         target[1] += height*(Math.cos(pitch)-.6*Math.sin(pitch)-1);
       }
       leg.pole = pole;
-      target[1]-=standing*leg.drop;
       leg.target = target;
     }
     // With neither hand available a high heel can hold both knees visibly
@@ -910,8 +942,6 @@ function fit(vrm,parser) {
   }
   group.updateMatrixWorld(true);
   for (const leg of legs) leg.surface = shoeSurface(group,raw,leg.side);
-
-  const footwear=fitShoes(group,legs);
 
   function guideLegs(p,dt) {
     const grip=p.rigid?.part;
@@ -996,6 +1026,9 @@ function fit(vrm,parser) {
     }
     // During free flight there is no shoe-height bias on the pelvis.
     group.position.lerp(new T.Vector3(...p.hips).sub(root).sub(center.clone().applyQuaternion(f.hips)),w);
+    // A broad support is calibrated in the standing display frame. Dropping
+    // the shoe offset would move all skin surfaces through the hands on entry.
+    if(p.rigid?.supported)group.position.y+=shoes*w;
     orient(norm('hips'),f.hips);
     orient(spine,f.spine);
     orient(norm('chest'),f.chest);
@@ -1093,17 +1126,31 @@ function fit(vrm,parser) {
     const jump = !(dt >= 0 && dt <= .15);
     last = time;
     const pins = p.rigid?.anchors;
+    // An elbow can remain fixed after its wrist is released. Only a
+    // wrist should put the torso into the paired reach calculation.
+    const wrists = wristOffsets?.leftHand || wristOffsets?.rightHand;
     const resetPins = jump || (!wristOffsets && (p.held || !p.rigid));
     if (resetPins) {
       beforePair = null;
       carry.set(0,0,0);
-    } else if (wristOffsets && !paired) beforePair = group.position.clone();
-    paired = !!wristOffsets;
+    } else if (wrists && !paired) beforePair = group.position.clone();
+    paired = !!wrists;
     for (const arm of arms) {
       const part = arm.side+'Hand';
       const offset = wristOffsets?.[part];
       const target = offset && pins?.find(a=>a.part===part)?.target;
-      if (resetPins) arm.pin = null;
+      const elbow = arm.side+'Elbow';
+      const calibration = wristOffsets?.[elbow];
+      const joint = calibration && pins?.find(a=>a.part===elbow);
+      arm.shoulderPinned = pins?.some(a=>a.part===arm.side+'Shoulder');
+      if (resetPins) arm.pin = arm.elbowPin = null;
+      if (joint) {
+        arm.elbowPin = new T.Vector3(...joint.target).add(new T.Vector3(...calibration));
+        arm.elbowRelease = 0;
+      } else if (arm.elbowPin) {
+        arm.elbowRelease += dt;
+        if (arm.elbowRelease>=.20) arm.elbowPin = null;
+      }
       if (target) {
         arm.pin = new T.Vector3(...target).add(new T.Vector3(...offset));
         arm.release = 0;
@@ -1151,7 +1198,7 @@ function fit(vrm,parser) {
       guideLegs(p,dt);
     }
     for (const arm of arms) {
-      if (arm.pin) fitWrist(arm);
+      if (arm.pin || arm.elbowPin) fitArmPins(arm);
       steadyGrip(arm,p,dt);
       guideArm(arm,p,dt);
       if (hanging || (brace && !arm.support)) clearFingers(arm,p,dt);
@@ -1173,7 +1220,84 @@ function fit(vrm,parser) {
     vrm.humanoid.update();
     group.updateMatrixWorld(true);
   }
-  return {group,rig,update,point,legacy,raw,normalized:norm,syncBones,footwear,dispose:() => VRMUtils.deepDispose(group)};
+  // Match this avatar's actual palm span, not a controller-to-wrist
+  // offset. This final display pass never changes the pointer or rig.
+  function meetPalm({side,center,along,back,weight,curl}) {
+    if (!(weight>0)) return;
+    const {upper,lower,hand,a,b} = arms.find(arm=>arm.side===side);
+    const index=norm(side+'IndexProximal'), little=norm(side+'LittleProximal');
+    if (!index || !little) return;
+    const origin=pos(hand), mid=pos(index).lerp(pos(little),.5);
+    const reach=mid.sub(origin), span=reach.length();
+    const sign=side==='left' ? -1 : 1;
+    const across=pos(index).sub(pos(little)).multiplyScalar(sign);
+    if (span<.025 || across.length()<.018) return;
+    const normal=reach.normalize().clone().cross(across).normalize();
+    const out=back.clone().negate();
+    // Cross the fingers diagonally over the other palm, leaving room
+    // beside the heel for the curled fingertips and opposing thumb.
+    const dir=along.clone().negate().projectOnPlane(out).normalize()
+      .applyAxisAngle(out,-sign*.78);
+    if (normal.lengthSq()<.9 || dir.lengthSq()<.9) return;
+    const palm=center.clone().addScaledVector(along,.019).addScaledVector(out,.038);
+    // Lower invitations leave less room to bend the wrist. Turn the
+    // fingers in the palm plane towards the forearm instead of folding
+    // the hand back onto its sleeve.
+    const shaft=palm.clone().sub(pos(upper)).normalize();
+    const natural=shaft.clone().projectOnPlane(out);
+    if(natural.lengthSq()>.08){
+      const angle=Math.atan2(out.dot(dir.clone().cross(natural)),dir.dot(natural));
+      dir.applyAxisAngle(out,clamp(angle-clamp(angle,-.84,.84),-.78,.78));
+    }
+    const goal=palm.addScaledVector(dir,-span*.83);
+    const elbow=pos(lower).sub(pos(upper));
+    const outward=pos(upper).sub(pos(arms.find(arm=>arm.side!==side).upper)).normalize();
+    const pole=elbow.normalize().lerp(outward.multiplyScalar(.62).setY(-1),weight);
+    const basis=(y,z)=>new T.Quaternion().setFromRotationMatrix(
+      new T.Matrix4().makeBasis(y.clone().cross(z),y,z));
+    const target=basis(dir,out).multiply(basis(reach,normal).invert()).multiply(rot(hand));
+    const saved=new Map([upper,lower,hand].map(n=>[n,n.quaternion.clone()]));
+    try {
+      placeLimb(upper,lower,hand,origin.lerp(goal,weight).toArray(),pole.toArray(),a,b);
+      const world=rot(hand).slerp(target,weight);
+      // Share roll with the forearm. Swivelling around its own axis
+      // preserves both segment lengths and the position of the wrist.
+      const axis=pos(hand).sub(pos(lower)).normalize();
+      const start=normal.clone().projectOnPlane(axis).normalize();
+      const end=out.clone().projectOnPlane(axis).normalize();
+      const twist=Math.atan2(axis.dot(start.clone().cross(end)),start.dot(end));
+      lower.quaternion.multiply(new T.Quaternion().setFromAxisAngle(
+        axis.applyQuaternion(rot(lower).invert()),clamp(twist,-1.2,1.2)*weight));
+      hand.quaternion.copy(rot(lower).invert().multiply(world));
+      const bend=dir.clone().cross(out).negate();
+      const fold=(node,angle,hinge)=>{
+        if(!node)return;
+        saved.set(node,node.quaternion.clone());
+        const local=hinge.clone().applyQuaternion(rot(node.parent).invert());
+        node.quaternion.slerp(new T.Quaternion().setFromAxisAngle(local,angle),weight);
+      };
+      for(const [i,finger] of ['Index','Middle','Ring','Little'].entries()){
+        const f=side+finger, close=curl*(.86+i*.06);
+        fold(norm(f+'Proximal'),.05+.23*close,bend);
+        fold(norm(f+'Intermediate'),.10+.81*close,bend);
+        fold(norm(f+'Distal'),.06+.51*close,bend);
+      }
+      // The thumb opposes the other fingers from the side of the palm.
+      const thumb=norm(side+'ThumbProximal');
+      if(thumb){
+        const hinge=pos(thumb).sub(pos(hand)).normalize().cross(out).negate().normalize();
+        fold(norm(side+'ThumbMetacarpal'),.08+.29*curl,hinge);
+        fold(thumb,.12+.44*curl,hinge);
+        fold(norm(side+'ThumbDistal'),.05+.34*curl,hinge);
+      }
+      syncBones();
+    } finally {
+      // Keep the displayed raw bones. Restore the normalized animation
+      // inputs immediately so no rotation accumulates on the next tick.
+      for(const [node,q] of saved)node.quaternion.copy(q);
+    }
+  }
+  return {group,rig,update,point,legacy,vita,raw,normalized:norm,syncBones,meetPalm,dispose:() => VRMUtils.deepDispose(group)};
 }
 
 export async function loadAvatar(source = './assets/Vita.vrm') {

@@ -50,7 +50,10 @@ const special=new Set(['touch-cover','touch-rear','touch-waist','touch-startle']
 const sideOf=(hit,i)=>hit.part.startsWith('left')?1:hit.part.startsWith('right')?-1:
   Math.sign(hit.side??i.tapSide)||1;
 const blocked=(frame,p)=>frame.state!=='idle'||frame.grip||frame.recovery||p.rigid||p.held||
-  p.ragdoll||p.brace||p.seated||p.support||p.offer||p.invitation;
+  p.ragdoll||p.brace||p.seated||p.support||p.leftSupport||p.rightSupport||
+  p.leftBrace||p.rightBrace||p.invitation||
+  // A zero-weight offer added by Reactions carries only the grooming smile.
+  frame.pose?.offer||(p.offer&&p.offer.weight!==0);
 
 // The response carries its own start time. A held press and its eventual
 // release are one event. No motion here is ever sent back as solver input.

@@ -1,5 +1,6 @@
 import {IdleMotion} from './idle-motion.mjs';
 import {Reactions} from './reactions.mjs';
+import {HandTouches} from './hand-touches.mjs';
 import {Performance} from './performance.mjs';
 import {PortraitMotion} from './portrait.mjs';
 import {PerformanceDirector} from './director.mjs';
@@ -24,6 +25,7 @@ class Player {
   }
   idle=new IdleMotion();
   reactions=new Reactions();
+  hands=new HandTouches();
   cheeks=new PerformanceDirector();
   portrait=new PortraitMotion();
   time=-Infinity;
@@ -56,11 +58,18 @@ class Player {
     scene.performance=cancel?null:this.cheeks.step(dt,r.contact??{},scene.lift?{...frame,lift:true}:frame);
     const engaged=interaction.active || !!interaction.hover || !!scene.attention?.event || !!scene.turning;
     const rest=this.idle.update(frame,dt,engaged);
-    const response=this.reactions.update(scene,rest,interaction,view,now,dt);
-    const {guarded,pet}=this.reactions;
-    const sample={t,dt,now,frame,scene,interaction,commands,events,action,view,guarded,pet};
+    // The same direct head touch can also own the primary pointer. Count
+    // that stroke once while preserving all ordinary mouse and ray input.
+    const zone=interaction.press?.zone;
+    const direct=(zone==='hair'||zone==='forehead')&&interaction.touches?.some(t=>t.zone===zone);
+    const response=this.reactions.update(scene,rest,direct?{...interaction,press:null}:interaction,view,now,dt);
+    const {guarded}=this.reactions;
+    const sample={t,dt,now,frame,scene,interaction,commands,events,action,view,guarded,pet:this.reactions.pet};
     const out=this.player.step(sample,response);
     const fx=this.portrait.layer(out,sample,this.player);
+    const directPet=this.hands.apply(out,sample);
+    this.player.mood.directStroke(out,directPet,dt);
+    const pet=Math.max(this.reactions.pet,directPet);
     const caress=this.player.caress;
     const blocked=cancel || interaction.fear || guarded || this.portrait.blocked || frame.anchors?.length;
     if(blocked){
@@ -69,7 +78,7 @@ class Player {
     }else{
       if(out.cue==='touch-cheek')this.cheekUntil=t+.82;
       const strength=blushByZone.get(caress.site?.zone)??0;
-      const target=Math.max(t<this.cheekUntil ? .54 : 0,.37*pet,
+      const target=Math.max(t<this.cheekUntil ? .54 : 0,.37*pet,.46*this.hands.cheek,
         strength*caress.weight,.46*(fx?.squint??0),.52*(fx?.rub??0));
       this.blush+=(target-this.blush)*-Math.expm1(-dt*(target>this.blush?4.2:2.6));
       if(this.blush<.001)this.blush=0;
@@ -81,7 +90,7 @@ class Player {
     return {v:1,pose:snapshot(out.pose),weights:{...out.weights},cue:out.cue??null,
       fingers,accent:layer,portrait:{fx:snapshot(fx),
         playing:this.portrait.playing,blocked:this.portrait.blocked},
-      status:{active:this.player.active || this.portrait.playing || guarded || pet>.02,
+      status:{active:this.player.active || this.portrait.playing || guarded || pet>.02 || this.hands.active,
         ...(this.player.pauseIdle?{pauseIdle:true}:{}),
         guarded,pet,blush:this.blush,
         wary:m.guarded,anger:m.anger,effort:m.effort?.weight??0,

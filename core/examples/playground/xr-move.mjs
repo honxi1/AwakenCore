@@ -3,7 +3,7 @@ import * as T from 'three';
 import {isController} from './xr-hands.mjs';
 
 const up=new T.Vector3(0,1,0);
-const walkSpeed=1.05,turnSpeed=Math.PI/3,dead=.18;
+const walkSpeed=1.05,turnSpeed=Math.PI/3,verticalSpeed=.6,dead=.18;
 const amount=r=>T.MathUtils.clamp((r-dead)/(1-dead),0,1);
 
 // WebXR reserves 0/1 for the touchpad and 2/3 for the thumbstick. Some
@@ -19,11 +19,31 @@ function stick(sources,side){
   return null;
 }
 
+// The PICO 4 right-hand profile puts A and B at 4 and 5. Keep the
+// trigger and squeeze for interaction. On a pad without those face buttons,
+// only a clearly vertical thumbstick stroke changes height.
+function elevation(sources,right){
+  for(const key of sources){
+    const pad=key.gamepad;
+    if(key.handedness!=='right'||!isController(key)||!pad||pad.connected===false||
+       (pad.mapping&&pad.mapping!=='xr-standard'))continue;
+    const a=pad.buttons?.[4],b=pad.buttons?.[5];
+    if(!a||!b)continue;
+    const lower=a.pressed||a.value>=.6,raise=b.pressed||b.value>=.6;
+    return {key,mode:'A/B',neutral:!lower&&!raise,speed:Number(raise)-Number(lower)};
+  }
+  if(!right)return;
+  const {key,x,y}=right;
+  const speed=Math.abs(x)<=dead?Math.sign(-y)*T.MathUtils.clamp((Math.abs(y)-.4)/.6,0,1):0;
+  return {key,mode:'右摇杆',neutral:Math.abs(y)<=dead,speed};
+}
+
 function sticks(){
   let last,leftKey,rightKey,leftReady=false,rightReady=false;
+  let heightKey,heightMode,heightReady=false,usedHeight;
   let leftAxes=0,rightAxes=0,distance=0,turned=0;
   function pause(){
-    last=undefined;leftReady=rightReady=false;
+    last=undefined;leftReady=rightReady=heightReady=false;
   }
   function step(now,sources,move){
     move.set(0,0,0);
@@ -33,6 +53,9 @@ function sticks(){
     const dt=last===undefined?0:Math.min(seconds,.05);
     last=now;
     const left=stick(sources,'left'),right=stick(sources,'right');
+    const vertical=elevation(sources,right);
+    if(heightKey!==vertical?.key||heightMode!==vertical?.mode)heightReady=false;
+    heightKey=vertical?.key;heightMode=vertical?.mode;
     if(leftKey!==left?.key)leftReady=false;
     if(rightKey!==right?.key)rightReady=false;
     leftKey=left?.key;rightKey=right?.key;
@@ -55,10 +78,17 @@ function sticks(){
         turned+=Math.abs(turn);
       }
     }
+    if(vertical?.neutral)heightReady=true;
+    else if(heightReady&&vertical?.speed&&dt){
+      move.y=vertical.speed*verticalSpeed*dt;
+      usedHeight=heightMode;
+    }
     return turn;
   }
-  return {step,pause,report(){
-    return '摇杆轴 '+leftAxes+'/'+rightAxes+' · 行走 '+distance.toFixed(2)+' m · 转向 '+Math.round(T.MathUtils.radToDeg(turned))+'°';
+  return {step,pause,report(height){
+    const cm=Math.round(height*100);
+    return '摇杆轴 '+leftAxes+'/'+rightAxes+' · 行走 '+distance.toFixed(2)+' m · 转向 '+Math.round(T.MathUtils.radToDeg(turned))+'°'+
+      (usedHeight?' · 视角升降 '+usedHeight+' · 高度偏移 '+(cm>0?'+':'')+cm+' cm':'');
   }};
 }
 
@@ -70,7 +100,7 @@ export function trackingSpace(rig,floor){
   const raw=new T.Vector3(),back=new T.Vector3(),move=new T.Vector3(),scratch=new T.Vector3();
   const first=new T.Vector3(),controls=sticks();
   let located=false,rebasing=false,previousEstimated,measured=false,maxShift=0;
-  let yaw=0,bearing=0;
+  let yaw=0,bearing=0,height=0;
   function place(){
     rig.quaternion.copy(rotation);rig.position.copy(offset);rig.updateMatrixWorld(true);
   }
@@ -79,7 +109,8 @@ export function trackingSpace(rig,floor){
   }
   return {
     pause:controls.pause,
-    reset(){located=false;rebasing=false;controls.pause();},
+    get roomBearing(){return bearing-yaw;},
+    reset(){located=false;rebasing=false;height=0;controls.pause();},
     rebase(){rebasing=located;controls.pause();},
     track(transform,estimated,now,sources){
       raw.copy(transform.position);
@@ -93,7 +124,7 @@ export function trackingSpace(rig,floor){
           // The runtime changed its reference origin. Keep our world pose.
           yaw=bearing-nativeYaw;
         }
-        if(floor&&!estimated&&raw.y>.25)head.y=raw.y;
+        if(floor&&!estimated&&raw.y>.25)head.y=raw.y+height;
         if(!estimated)first.copy(raw);
         rotation.setFromAxisAngle(up,yaw);
         offset.copy(head).sub(scratch.copy(raw).applyQuaternion(rotation));
@@ -105,6 +136,13 @@ export function trackingSpace(rig,floor){
         maxShift=Math.max(maxShift,Math.hypot(raw.x-first.x,raw.z-first.z));
       }
       const turn=controls.step(now,sources,move);
+      // Bound only the requested shift. Never clamp real room-scale motion
+      // or add this height to each tracked hand a second time.
+      if(move.y){
+        move.y=move.y>0?Math.min(move.y,Math.max(0,2.70-head.y)):
+          Math.max(move.y,Math.min(0,.25-head.y));
+        height+=move.y;
+      }
       if(turn||move.lengthSq()){
         // Rotate about the current head, including after a real-world step.
         // Integrate the horizontal stick motion at the middle of this turn.
@@ -125,6 +163,6 @@ export function trackingSpace(rig,floor){
       const d=new T.Vector3(0,0,-1).applyQuaternion(t.orientation);
       return {origin:this.point(t.position),direction:d.applyQuaternion(rotation).normalize().toArray()};
     },
-    report(){return (measured?'头显平移 '+Math.round(maxShift*100)+' cm':'头显仅估算定位')+' · '+controls.report();}
+    report(){return (measured?'头显平移 '+Math.round(maxShift*100)+' cm':'头显仅估算定位')+' · '+controls.report(height);}
   };
 }

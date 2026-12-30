@@ -1,4 +1,4 @@
-# AwakenCore 0.3.0-dev.15 • Windows x64
+# AwakenCore 0.3.0-dev.17 • Windows x64
 
 内部验收用 SDK，ABI 1。宿主提供镜头、屏幕抓点和手掌观测，DLL 负责手势判断、全身求解与表情。每个实例独立运行。SDK 不打开摄像头，不启动子进程，也不要求安装 JavaScript 或 Python 运行环境。
 
@@ -10,9 +10,11 @@
 
 DLL 每帧只解算一次。以返回的 held_part 判断角色是否仍接受牵引。若主动脱手，下一帧发 IDLE，等待重新按下。非法顺序返回 AC_ARGUMENT，不消耗该帧。AC_RUNTIME 后销毁并重建实例。
 
+从 dev.16 起，`AC_GrabInput.touch = AC_HEAD` 按屏幕点触处理。直接使用场景协议时，屏幕或远射线点触可发送 `["touch","head",{"projected":true}]`，近手接触仍使用 `["touch","head"]`。旧场景库仅接受二元命令。搭配新版 JS 会话时可传入 `{projectedHeadTouch:false}` 退回旧格式和旧行为。
+
 ## 动作来源
 
-AwakenCore 0.3.0-dev.15 通过程序化控制和关节约束实时计算牵引、补步、跌倒与起身。部分动作参数参考了 [CMU 人体动捕数据的测量结果](THIRD_PARTY_NOTICES.md#motion-reference)。
+AwakenCore 0.3.0-dev.17 通过程序化控制和关节约束实时计算牵引、补步、跌倒与起身。部分动作参数参考了 [CMU 人体动捕数据的测量结果](THIRD_PARTY_NOTICES.md#motion-reference)。
 
 早期 Poser 联动原型和离线对照测试使用过武汉光影流明科技有限公司的 [ReflexBody skill11b](https://github.com/sola1039/HAST-SEC/tree/9803808424481dda250b60ed963168981b5dd9a3/ReflexBody)。原型中的 `poser_bridge.mjs` 负责把求解后的骨骼姿态发送给 Poser。本 SDK 不包含该桥接脚本、流明模型权重或原型录制帧，运行时也不调用 ReflexBody。
 

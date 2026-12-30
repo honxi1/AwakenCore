@@ -11,7 +11,7 @@ button{padding:0;border:none;background:none;border-radius:100px;cursor:pointer;
 button:enabled:not([aria-pressed=true]):hover{background:#d5e6dd}
 button:disabled{opacity:.5;cursor:wait}
 button:active{transform:scale(.96)}
-button:focus-visible,a:focus-visible{outline:3px solid #df7045;outline-offset:3px}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #df7045;outline-offset:3px}
 svg{width:21px;height:21px;stroke:currentColor;stroke-width:1.75;fill:none;stroke-linecap:round;stroke-linejoin:round}
 header,aside,footer{position:fixed;pointer-events:none}
 header,.brand,.tools,#gaits,.readout,footer,nav,button,#loading:not([hidden]){display:flex;align-items:center;justify-content:center}
@@ -58,6 +58,13 @@ dialog{padding:26px 30px;border:1px solid #fff;box-shadow:0 12px 56px #17322e1f;
 dialog::backdrop{background:#143a3a42;backdrop-filter:blur(6px)}
 dialog h2{font-size:20px;margin:4px 28px 18px 0}
 dialog p{line-height:1.85;font-size:14px}
+.xr-feedback{display:flex;align-items:center;justify-content:space-between;gap:18px;border-block:1px solid #d8e5db;padding:12px 0;font-size:14px;cursor:pointer}
+.xr-feedback small{display:block;margin-top:3px;color:#48615a;font-size:13px}
+#xrHaptics{appearance:none;flex:none;width:42px;height:24px;margin:0;padding:3px;border-radius:14px;background:#6d837e;cursor:pointer}
+#xrHaptics::before{content:"";display:block;width:18px;height:18px;background:white;border-radius:50%}
+#xrHaptics:checked{background:var(--green)}
+#xrHaptics:checked::before{transform:translateX(18px)}
+@media(forced-colors:active){#xrHaptics{appearance:auto}#xrHaptics::before{display:none}}
 dialog .close{position:absolute;right:14px;top:14px;width:36px;height:36px;font-size:24px}
 @media(max-width:830px){
  nav{width:min(97vw,560px);border-radius:20px;padding:5px;gap:1px}
@@ -81,14 +88,14 @@ dialog .close{position:absolute;right:14px;top:14px;width:36px;height:36px;font-
  nav svg{display:none}
 }
 
-#shoes,#xr{width:auto;padding:0 17px;gap:8px;font-size:14px;font-weight:600}
+#xr{width:auto;padding:0 17px;gap:8px;font-size:14px;font-weight:600}
 #xr[data-supported=true]{background:var(--green);color:white}
 #xrNote{position:fixed;z-index:2;right:var(--pad);top:84px;padding:14px 20px;border-radius:16px;background:#124c43;color:white;font-size:14px;max-width:min(360px,90vw);box-shadow:0 8px 26px #17322e35}
 #xrNote:enabled:hover,#xr[data-supported=true]:enabled:hover{background:#14665b}
 dialog{max-height:85dvh}
 @media(max-width:640px){
  .brand{font-size:17px}.tools{gap:6px}
- #xr,#shoes{font-size:12px;padding:0 11px;gap:4px}
+ #xr{font-size:12px;padding:0 11px;gap:4px}
  #xr svg{display:none}
  .tools button{width:34px;height:34px}
  #xrNote{top:114px}
@@ -97,6 +104,6 @@ dialog{max-height:85dvh}
  header{left:13px;right:13px}
  .brand{font-size:16px;gap:5px}
  .brand img{width:28px;height:28px}
- #xr,#shoes{padding:0 9px}
+ #xr{padding:0 9px}
 }
 @media(max-width:357px){.brand{font-size:0}}

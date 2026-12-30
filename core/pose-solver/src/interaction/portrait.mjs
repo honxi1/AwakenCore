@@ -8,17 +8,31 @@ export class Portrait {
   arm=null;
   playing=false;
   input(event,interaction,frame,view){
+    const down=event.type==='down';
+    const start=down && !interaction.press?(interaction.contacts?.length??0):null;
     if(event.type==='move' && interaction.press?.zone==='cheek' &&
        Number.isFinite(event.peakX) && Number.isFinite(event.peakY))
       interaction.handle({...event,x:event.peakX,y:event.peakY},frame,view);
     interaction.handle(event,frame,view);
+    // Only an accepted press takes ownership. A miss or duplicate down
+    // must not displace a pending release or interrupt the captured patch.
+    if(down){
+      if(start!=null && interaction.press)this.pendingDown={accepted:true,start};
+      else this.pendingDown??={accepted:false,start:0};
+    }
   }
   request(tick,i,blocked){
     const events=[];
     const lost=tick.events.some(e=>e.type==='cancel'||e.type==='suspend');
-    const interrupt=!!tick.action || tick.events.some(e=>e.type==='down') || lost;
+    const down=this.pendingDown;
+    this.pendingDown=null;
+    const interrupt=!!tick.action || lost || (down?.accepted??tick.events.some(e=>e.type==='down'));
     if(interrupt)this.site=null;
-    for(const e of i.drainContacts()){
+    // Discard only superseded presentation events, before budgeting peaks.
+    const pending=i.drainContacts();
+    const first=lost?0:down?.start??0;
+    for(let n=first;n<pending.length;n++){
+      const e=pending[n];
       if(e.type==='down')this.site={side:e.side,anchor:e.anchor,patch:e.patch};
       if(e.type==='cancel')this.site=null;
       events.push({type:e.type,zone:e.zone,side:e.side,delta:e.delta,previewed:e.previewed});

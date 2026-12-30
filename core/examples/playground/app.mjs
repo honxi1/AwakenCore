@@ -56,7 +56,7 @@ async function start(){
     waveUntil=0;
     pointers.clear();drag=pinch=null;commands.length=0;
     solve=createScene();
-    scene=solve({v:1,op:'init',trial:true,hoverReach:false,idleSeed:42,rig:stage.rig});
+    scene=solve({v:1,op:'init',trial:true,hoverReach:false,idleSeed:42,stationaryIdle:true,rig:stage.rig});
     if(scene.error)throw Error(scene.error);
     body={...scene.frame,queue};
     stage.reset(body.pose,blend);
@@ -75,14 +75,8 @@ async function start(){
   };
   $('reset').onclick=()=>reset();
   function action(key){
-    if(key==='wave'){waveUntil=scene.clock+2.4;return;}
-    stage.shoes.toggle(key);
-    const off=['left','right'].filter(s=>stage.shoes.off(s));
-    $('shoes').textContent=off.length?'穿鞋':'脱鞋';
-    $('shoes').title=off.length===1?(off[0]==='left'?'穿回左鞋':'穿回右鞋'):'切换双脚鞋子';
+    if(key==='wave')waveUntil=scene.clock+2.4;
   }
-  $('shoes').hidden=!stage.shoes.available;
-  $('shoes').onclick=()=>action('shoes');
   for(const id of ['help','info'])$(id).addEventListener('click',suspend);
 
   const gap=()=>{const [a,b]=pointers.values();return Math.max(1,Math.hypot(a.x-b.x,a.y-b.y));};
@@ -177,11 +171,13 @@ async function start(){
     showHold(now,press);
     // The scene keeps lift active during landing, even after the hand is free.
     const state=states[body.state];
-    const label=xr.active&&body.anchors?.length?(body.anchors.length===2?'双手牵引':'牵引中'):
+    const label=xr.fixed&&body.anchors?.length?
+      ((body.grip||body.anchors.length>xr.fixed?'牵引中 · ':'')+'已固定 '+xr.fixed+' 处'):
+      xr.active&&body.anchors?.length?(body.anchors.length===2?'双手牵引':'牵引中'):
       press?.pinned?'已固定':press?.locked?(body.state==='suspended'?'提起中':'已锁定'):
       body.anchors?.length?'已固定':body.recovery||scene.lift?state??'调整姿势':
       mode!=='free'?modes.find(b=>b.dataset.mode===mode).textContent:
-      body.grip?'牵引中':press?'接触中':state??'互动中';
+      body.grip?'牵引中':xr?.pushing?'推动中':press||xr?.touching?'接触中':state??'互动中';
     if($('state').textContent!==label)$('state').textContent=label;
     const steps=body.steps+' 步';
     if($('steps').textContent!==steps)$('steps').textContent=steps;
@@ -193,7 +189,7 @@ async function start(){
   }
   function tick(now,dt,observer){
     // The solver ignores a wave while still reacting to a released hand.
-    if(session.interaction.press||scene.clock>waveUntil)waveUntil=0;
+    if(session.interaction.press||xr?.touching||scene.clock>waveUntil)waveUntil=0;
     if(waveUntil&&body.state==='idle'&&!scene.attention.event){
       queue('gesture','wave');waveUntil=0;
     }
@@ -203,8 +199,8 @@ async function start(){
     scene=solve(input);
     if(scene.error)throw Error(scene.error);
     const layer=session.present(scene,input);
-    Object.assign(body,scene.frame,{anchors:scene.frame.anchors??[]});
-    stage.draw(layer,dt,drag?.contact,xr.active?xr.camera:null,xr.wristOffsets);
+    Object.assign(body,scene.frame,{anchors:scene.frame.anchors??[],support:scene.frame.support});
+    stage.draw(layer,dt,drag?.contact,xr.active?xr.camera:null,xr.wristOffsets,xr.fitHands);
     if(!scene.demo&&mode!=='free'&&!body.recovery&&!['landing','rise'].includes(body.state))select('free');
     hud(now);
   }
@@ -232,8 +228,8 @@ async function start(){
   }
   tick(before,0,stage.observer());
   $('loading').hidden=true;document.body.dataset.ready='yes';
-  for(const b of [...modes,...gaits,$('reset'),$('shoes'),$('xr')])b.disabled=false;
+  for(const b of [...modes,...gaits,$('reset'),$('xr')])b.disabled=false;
   stage.renderer.setAnimationLoop(animate);
 }
-for(const b of [...modes,...gaits,$('reset'),$('shoes'),$('xr')])b.disabled=true;
+for(const b of [...modes,...gaits,$('reset'),$('xr')])b.disabled=true;
 start().catch(failure);

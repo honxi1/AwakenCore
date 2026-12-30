@@ -30,6 +30,7 @@ function weightShift(t) {
 // Resolve trunk, feet and arms from the completed stance, in world metres.
 export function solvePose(actor) {
   const {yaw, stride, time, recovery, gesture} = actor;
+  const contact=recovery||actor.lift||actor.anchors?null:actor.contactField;
   const world = v => rotate(v,yaw);
   const cycle = recovery?.phase ?? 0;
   const drop = (recovery?.seated ? .838 : .49) * (recovery?.bend ?? 0);
@@ -53,7 +54,7 @@ export function solvePose(actor) {
   const present = offer?.weight ?? 0;
   const twist = heldShoulder ? -heldShoulder*clamp(rotate(gripOffset(actor),-yaw)[2]*.85,-.22,.22)
     : offer ? -.085*offer.sign*present : actor.attention.restTurn.twist;
-  actor.shoulderTwist = approach(actor.shoulderTwist,twist,12,DT);
+  actor.shoulderTwist = approach(actor.shoulderTwist,twist+(contact?.twist??0),12,DT);
   for (const side of sides) {
     const key = side+'Shrug';
     const goal = touched === sign(side) ? drive : 0;
@@ -64,10 +65,11 @@ export function solvePose(actor) {
   actor.nodGesture += clamp(impulse-actor.nodGesture,-10*DT,10*DT);
   const nod = actor.nodGesture;
   const walk = recovery || actor.lift || actor.anchors || !stride.walk?.flow ? null : stride.walk;
-  const lean = (walk?.lean??0) + actor.lean - .092*shrug + .02 + .009*breath - nod*.075 + .044*present;
-  const roll = (walk?.tilt??0) + actor.tilt - .087*(actor.leftShrug-actor.rightShrug) + .010*Math.sin(time*1.7) - .026*wShift - stride.shift*.59;
+  const lean = (walk?.lean??0) + actor.lean - .092*shrug + .02 + .009*breath - nod*.075 + .044*present + (contact?.lean??0);
+  const roll = (walk?.tilt??0) + actor.tilt - .087*(actor.leftShrug-actor.rightShrug) + .010*Math.sin(time*1.7) - .026*wShift - stride.shift*.59 + (contact?.roll??0);
   const sway = stride.shift + .006*Math.sin(time*1.7)*(1-recline) + .018*wShift;
   const hips = add(actor.position,world([sway+(walk?.x??0), .929+.004*breath+.012*stride.lift-drop-actor.compression,-.5*actor.compression+(walk?.z??0)]));
+  if(contact)for(let i=0;i<3;i++)hips[i]+=contact.shift[i];
   if (actor.workspace && !recovery) actor.workspace.fitHips(hips);
   // The encoded pelvis and both leg sockets share the same local tilt.
   const hipAt = k => add(hips,walk ? rotate([.096*k*Math.cos(walk.roll),
@@ -87,8 +89,8 @@ export function solvePose(actor) {
   const up = world([Math.sin(roll)*Math.cos(lean),Math.cos(roll)*Math.cos(lean),Math.sin(lean)]);
   const along = h => add(hips,mul(up,h));
   const pet=recovery ? 0 : actor.petWeight;
-  const headPitch = -1.55*(walk?.lean??0)+lerp(actor.nod,.24,pet) + .22*shrug + lean*.75 + nod*.29 + .018*Math.sin(time*2.1);
-  const headYaw = yaw + lerp(actor.look,.13*actor.petSide,pet) + .038*Math.sin(time*1.55);
+  const headPitch = -1.55*(walk?.lean??0)+lerp(actor.nod,.24,pet) + .22*shrug + lean*.75 + nod*.29 + .018*Math.sin(time*2.1) + (contact?.pitch??0);
+  const headYaw = yaw + lerp(actor.look,.13*actor.petSide,pet) + .038*Math.sin(time*1.55) + (contact?.yaw??0);
   const neck = along(.52);
   const head = add(neck, rotate([0,.147*Math.cos(headPitch),.147*Math.sin(headPitch)],headYaw));
   // A brief touch may end before the fingers close. On release or a fall
@@ -143,6 +145,8 @@ export function solvePose(actor) {
     const kneeUp = recovery?.seated ? catchWeight : 0;
     const turnout = recovery?.first === s ? recovery.kneeOut : recovery?.trailingOut ?? 0;
     const poleLeg = world([(.105+turnout)*s+(actor.joints?.pole[side] ?? 0),kneeUp,1]);
+    if(contact&&!actor.grip?.part?.startsWith(side))
+      for(let i=0;i<3;i++)poleLeg[i]+=contact[side+'Leg'][i];
     const [knee, ankle] = chain(hip,foot.position,poleLeg,limb.thigh,limb.shin);
     const joint = recovery ? clearKnee(hip,knee,ankle,side,yaw) : knee;
     if (recovery) p[side+'KneePole'] = joint===knee ? poleLeg : sub(joint,hip);
@@ -218,6 +222,7 @@ export function solvePose(actor) {
       [elbow,hand] = actor.joints.arm(actor.grip,side,shoulder,yaw);
     }
     if (recovery?.supine) [elbow, hand] = relaxArm(recovery,s,shoulder,elbow,hand);
+    if(contact)[elbow,hand]=contact.arm(side,shoulder,elbow,hand);
     if (actor.pose) {
       const prev = actor.pose;
       const upper = sub(prev[side+'Elbow'],prev[side+'Shoulder']);

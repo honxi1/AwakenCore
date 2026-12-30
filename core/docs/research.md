@@ -76,6 +76,18 @@ await pipeline(rows(scene,init,packets,episode,engine,video),
 
 时间间隔的设计参考 [DeepMimic 动作格式](https://github.com/xbpeng/DeepMimic#motion-data-format)，片段、时间与速度的对应方式参考 [PHC 运动库](https://github.com/ZhengyiLuo/PHC/blob/master/phc/utils/motion_lib_base.py)。这里使用 Engine 自身的坐标和命令，未转换为上述项目的训练输入。
 
+## 用现场输出独立核对接触
+
+录制和回放如果恰好漏掉同一个输入，内部复算仍可能通过。研究阶段应先把未经过滤的场景请求传给独立的 `createScene()`，每包带 `capture:true`，按原顺序保存完整回复。离线调用 `replay(take,{reference})`，其中 `reference` 是这些回复组成的数组，不含初始化。也可把它作为 `datasetRows(take,{decision,split,note,reference})` 的选项，在写出第一条数据前复核。未提供数组时只检查录制内部的一致性。参考数组核对求解和显示，不包括宿主渲染和独立表演器的输出。运行中的角色只求解一次。
+
+录制器和流式导出均保留 `palms` 的掌位、掌背方向，以及 `surfaces` 的骨段、采样编号、接触点、法线、深度、速度、接触面、扫掠与冲击。省略的可选值保持缺失。播放器左右手与被触碰的身体左右侧分别记录。只保存求解器使用的测量值，排除网格、设备标识和渲染引用。头部触摸命令也会保留 `projected`。
+
+流式样本的 `before.palmSupport` 和 `after.palmSupport` 记录引擎报告的接触载荷。未报告时为 `null`。`weight` 是角色重力，`load` 是双手竖直合力与重力之比。`hands` 按玩家左右手记录骨段、法向力、摩擦力、竖直分力（牛顿）、滑动和累计滑移（米）。这些是模拟值。角色自身手部动画权重、脚部接地估算、抓取和固定点另列，不能用其中任何一项替代实际承重。
+
+独立对照与故意删字段的反例见[双手接触录制测试](../pose-solver/test/research-xr.test.mjs)。
+
+在 `core/` 运行 `node examples/research/support-feedback.mjs`，可以比较平稳托举、放低、空中撤手和着地后撤手。示例用录制前的原始场景结果作独立参照，并演示[支撑、主动移重与播放回执](support-feedback.md)的区别。
+
 ## 增加实验
 
 参考 [牵手换向脚本](../examples/research/pull-reversal.mjs) 和 [录制测试](../pose-solver/test/research.test.mjs)。新场景可以直接调用以下接口。

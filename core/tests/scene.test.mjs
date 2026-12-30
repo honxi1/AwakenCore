@@ -219,3 +219,29 @@ test('reset, camera and offer state are local to each instance',()=>{
   assert.equal(reset.offer,null);
   assert.equal(reset.canOffer,false);
 });
+
+test('world-space push validates atomically, lasts one step and never adds a second grip',()=>{
+  const a=createScene(),b=createScene();
+  const setup={...init,idleSeed:42};
+  a(setup);b(setup);
+  const commands=[['grab','leftHand']];
+  for(const push of [null,{},[0,0],[0,,0],[1,.01,0],[1,0,NaN],[1,0,Infinity],[7,0,7]]){
+    assert.deepEqual(a({...step,commands,push}),invalid);
+  }
+  assert.deepEqual(a(step),b(step));
+  const push=[-4,0,5];
+  assert.deepEqual(a({...step,push,commands}),b({...step,commands}));
+  assert.deepEqual(a({...step,push}),b(step));
+  for(const cmd of [['release',false],['suspend']]){
+    assert.deepEqual(a({...step,push,commands:[cmd]}),b({...step,commands:[cmd]}));
+  }
+  a(setup);
+  const first=a({...step,push}).frame;
+  assert.ok(first.velocity[0]<0&&first.velocity[2]>0);
+  assert.equal(first.grip,null);
+  push.fill(0);
+  const next=a(step).frame;
+  assert.ok(Math.hypot(...next.velocity)<Math.hypot(...first.velocity));
+  for(let k=0;k<60;k++)a(step);
+  assert.ok(Math.hypot(...a(step).frame.velocity)<.001);
+});

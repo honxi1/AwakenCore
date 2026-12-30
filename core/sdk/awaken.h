@@ -16,7 +16,7 @@ extern "C" {
 #endif
 
 #define AC_ABI 1u
-#define AC_SDK_VERSION "0.3.0-dev.15"
+#define AC_SDK_VERSION "0.3.0-dev.17"
 #define AC_SCENE_MAX_BYTES 65536u
 #define AC_SCENE_MAX_REPLY_BYTES 1048576u
 #define AC_BONES 21

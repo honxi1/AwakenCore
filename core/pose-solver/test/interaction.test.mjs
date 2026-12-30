@@ -287,6 +287,274 @@ test('slow strokes on visible hair above the head ellipse stay strokes until lea
   assert.ok(input.press.grabbed && !input.press.stroke);
 });
 
+test('a slow stroke from a visible hair edge can return to its start without grabbing',()=>{
+  for(const side of [-1,1])for(const scale of [80,500,640]){
+    const {input,view,event}=fixture();
+    view.scale=scale;
+    const [,y]=view.project('head');
+    const point=x=>[side*x*scale,y-.08*scale];
+    view.pick=({x,y:v})=>Math.hypot(x,v-y)<=.18*scale?{part:'head',zone:'hair'}:null;
+    event('down',0,point(.150));
+    event('move',180,point(.130));
+    event('move',400,point(.106));
+    event('move',600,point(.130));
+    event('move',800,point(.150));
+    assert.ok(input.press.stroke && !input.press.grabbed);
+    event('up',820,point(.150));
+    assert.deepEqual(input.drain(),[['touch','head']]);
+    assert.equal(input.tap,null);
+  }
+});
+
+test('a moving head can take a slow brush back to the same local hair edge',()=>{
+  for(const side of [-1,1])for(const [ms,mm,grab] of [
+    [450,150,false],[450,158,true],[265,150,true],[450,-150,true]
+  ]){
+    const {input,view,event}=fixture();
+    view.scale=500;
+    let cx=0;
+    view.project=()=>[cx,0];
+    view.pick=()=>({part:'head',zone:'hair'});
+    event('down',0,[side*75,-40]);
+    event('move',250,[side*53,-40]);
+    cx=side;
+    event('move',ms,[cx+side*mm/2,-40]);
+    assert.equal(input.press.grabbed,grab);
+    assert.equal(!!input.press.stroke,!grab);
+  }
+});
+
+test('integer hair samples can return to the same pixel as the head drifts',()=>{
+  for(const dx of [0,1]){
+    const {input,view,event}=fixture();
+    view.scale=500;
+    let centre=[.4,-.1];
+    view.project=()=>centre;
+    view.pick=()=>({part:'head',zone:'hair'});
+    event('down',0,[75,-40]);
+    event('move',250,[53,-40]);
+    centre=[.6,.2];
+    event('move',450,[76+dx,-40]);
+    assert.equal(input.press.grabbed,dx===1);
+  }
+});
+
+test('a full pixel beyond the moving hair edge still pulls on both sides',()=>{
+  for(const side of [-1,1]){
+    const {input,view,event}=fixture();
+    view.scale=80;
+    let cx=479.5;
+    view.project=()=>[cx,359.5];
+    view.pick=()=>({part:'head',zone:'hair'});
+    event('down',0,[cx+side*11.5,353]);
+    event('move',250,[cx+side*7.5,353]);
+    cx=side===1?480.50000000000006:478.5;
+    event('move',450,[479.5+side*13.5,353]);
+    assert.ok(input.press.grabbed);
+  }
+});
+
+test('a subpixel pan cannot turn round-off at the initial local radius into a tug',()=>{
+  const {input,view,event}=fixture();
+  view.scale=500;
+  let cx=479.5;
+  view.project=()=>[cx,0];
+  view.pick=()=>({part:'head',zone:'hair'});
+  event('down',0,[554.5,-40]);
+  event('move',250,[532.5,-40]);
+  cx=480.2;
+  event('move',450,[555.2,-40]);
+  assert.ok(input.press.stroke);
+  event('move',500,[555.3,-40]);
+  assert.ok(input.press.grabbed);
+});
+
+test('an edge brush needs visible hair and cannot absorb an outward tug',()=>{
+  for(const side of [-1,1])for(const path of ['miss','outside','fast','across']){
+    const {input,view,event}=fixture();
+    view.scale=500;
+    const [,y]=view.project('head');
+    const point=x=>[side*x*500,y-40];
+    view.pick=()=>({part:'head',zone:'hair'});
+    event('down',0,point(.150));
+    event('move',400,point(.106));
+    assert.ok(input.press.stroke);
+    if(path==='miss')view.pick=()=>null;
+    const to={miss:.135,outside:.16,fast:.14,across:-.14}[path];
+    event('move',path==='fast'?410:800,point(to));
+    assert.deepEqual(input.drain().map(c=>c[0]),['touch','grab','move'],path);
+    assert.ok(Math.abs(input.press.pinTarget[0]-(to-.106)*side)<1e-8);
+    event('up',820,point(to));
+    assert.deepEqual(input.drain(),[['release',false]]);
+  }
+});
+
+test('cached hover hair cannot postpone a pull after the visible surface moves away',()=>{
+  for(const edge of ['return','marker','crown'])for(const visible of [true,false]){
+    const {input,view,event}=fixture();
+    const [scale,y,x0,x1,x2,t1,t2]=edge==='return'?[500,-80,150,110,150,30,85]:
+      edge==='marker'?[500,-110,130,154,158,100,116]:[180,-130,98,134,149,100,108+1/3];
+    view.scale=scale;
+    const hair={part:'head',zone:'hair'},point=x=>[scale*x/1000,scale*y/1000];
+    view.project=()=>[0,0];
+    view.pick=()=>hair;
+    event('down',0,point(x0));
+    event('move',t1,point(x1));
+    assert.ok(input.press.stroke);
+    if(edge==='return')view.project=()=>[-2,0];
+    if(edge==='marker')view.project=()=>null;
+    // A hover lookup may reuse the old hit within 3 px and 90 ms.
+    view.pick=(_,press)=>press && !visible?null:hair;
+    event('move',t2,point(x2));
+    assert.equal(input.press.grabbed,!visible,edge);
+    event('up',t2+5,point(x2));
+    assert.deepEqual(input.drain().map(c=>c[0]),visible?['touch']:['touch','grab','move','release']);
+  }
+});
+
+test('small high-rate samples of a single fast return still pull at the hair edge',()=>{
+  for(const side of [-1,1])for(const [hz,grabAt] of [[60,1],[120,2],[240,3],[500,5]]){
+    const {input,view,event}=fixture();
+    view.scale=500;
+    view.pick=()=>({part:'head',zone:'hair'});
+    const [,y]=view.project('head');
+    const point=u=>[side*500*u,y-40];
+    event('down',0,point(.150));
+    event('move',250,point(.106));
+    input.drain();
+    for(let n=1;n<=Math.ceil(.04*hz/2.4);n++){
+      const u=.106+Math.min(.04,2.4*n/hz);
+      event('move',250+1000*n/hz,point(u));
+      assert.equal(input.press.grabbed,n>=grabAt,hz+' Hz');
+    }
+    event('up',300,point(.146));
+    assert.deepEqual(input.drain().filter(([c])=>c!=='move'),[['grab','head'],['release',false]]);
+  }
+});
+
+// Same visible hair edge, sampled to integer pixels. The final move is the
+// first one allowed to pull. A real tug must start there, before release.
+for(const [name,scale,grab,samples,center=[0,0]] of [
+  ['a rounded 5 px return at 30 Hz',280,false,[[0,42],[240,30],[240+1000/30,36],[240+40/.72,41]]],
+  ['the same points with a fast last step',280,true,[[0,42],[240,30],[240+1000/30,36],[250+1000/30,41]]],
+  ['a rounded return at 120 Hz',280,false,[[0,42],...[30,31,33,35,36,38,40].map((x,n)=>[240+1000*n/120,x]),
+    [240+40/.72,41]]],
+  ['one pixel that can be a 2.25 m/s tug',80,true,[[0,12],[240,8],[290,11],[240+40/.72,12]]],
+  ['a diagonal pull on a millisecond clock',1280,true,[[0,192,-102],[220,136,-102],[300,168,-102],
+    [302,171,-103],[304,175,-105],[306,178,-106],[308,182,-107],[310,184,-108]],[.29,.6]],
+  ['an abrupt reversal with little net movement',280,true,[[0,42],[240,30],[300,35],[312,32],[316,39]]],
+  ['a sustained pull of 12 px in 25 ms',500,true,[[0,75],...[53,57,61,65].map((x,n)=>[250+1000*n/120,x])]]
+])test('hair edge distinguishes '+name,()=>{
+  for(const side of [-1,1]){
+    const {input,view,event}=fixture();
+    view.scale=scale;
+    view.project=()=>[side*center[0],center[1]];
+    view.pick=()=>({part:'head',zone:'hair'});
+    for(const [i,[ms,x,y=Math.round(-.08*scale)]] of samples.entries()){
+      const point=[side*x,y];
+      event(i?'move':'down',ms,point);
+      if(i===samples.length-1){
+        assert.equal(input.press.grabbed,grab);
+        event('up',ms+10,point);
+      }else if(i)assert.ok(input.press.stroke && !input.press.grabbed);
+    }
+    assert.deepEqual(input.drain().map(c=>c[0]),grab?['touch','grab','move','release']:['touch']);
+  }
+});
+
+test('a stationary sample dates the next clear edge tug without renewing the stroke',()=>{
+  for(const side of [-1,1])for(const [scale,x0,x1,x2,ms,grab] of [
+    [120,18,13,18,310,true], [120,18,13,18,400,false],
+    [80,13,10,11,301,false], [80,13,10,12,322,false], [80,13,10,11.7,310,true]
+  ]){
+    const {input,view,event}=fixture();
+    view.scale=scale;
+    view.project=()=>[0,0];
+    view.pick=()=>({part:'head',zone:'hair'});
+    const point=x=>[side*x,Math.round(-.08*scale)];
+    event('down',0,point(x0));
+    if(scale===80)event('move',150,point(9));
+    event('move',220,point(x1));
+    event('move',300,point(x1));
+    assert.equal(input.press.stroke.time,220);
+    event('move',ms,point(x2));
+    assert.equal(input.press.grabbed,grab);
+    event('up',ms+10,point(x2));
+    assert.deepEqual(input.drain().map(c=>c[0]),grab?['touch','grab','move','release']:['touch']);
+  }
+});
+
+test('one rounded slow pixel does not break an otherwise fast outward pull',()=>{
+  for(const side of [-1,1])for(const pause of [0,40]){
+    const {input,view,event}=fixture();
+    view.scale=1280;
+    view.project=()=>[side*.01,.17];
+    view.pick=()=>({part:'head',zone:'hair'});
+    event('down',0,[192*side,-102]);
+    for(const [t,x,y] of [[220,136,-102],[300,159,-102],[302,162,-102],[304,168,-101],
+        [306+pause,170,-101]])event('move',t,[x*side,y]);
+    assert.ok(input.press.stroke && !input.press.grabbed);
+    event('move',308+pause,[176*side,-100]);
+    assert.equal(input.press.grabbed,pause===0);
+  }
+});
+
+test('a quick motion inside the head does not turn the next slow edge pixels into a pull',()=>{
+  for(const [time,x,end] of [[290,54,65],[294,59,65],[296,59,64]]){
+    const {input,view,event}=fixture();
+    view.scale=500;
+    view.project=()=>[.87,.35];
+    view.pick=()=>({part:'head',zone:'hair'});
+    event('down',0,[76,-40]);
+    for(const [ms,u] of [[220,48],[time,x],[300,end],[304,end+1],[308,67]])event('move',ms,[u,-40]);
+    assert.ok(input.press.stroke && !input.press.grabbed);
+  }
+});
+
+test('a fast reversal after a slow pixel starts at the latest position',()=>{
+  for(const end of [185,174]){
+    const {input,view,event}=fixture();
+    view.scale=1280;
+    view.project=()=>[.01,.17];
+    view.pick=()=>({part:'head',zone:'hair'});
+    event('down',0,[192,-102]);
+    for(const [t,x] of [[220,136],[300,179],[302,188],[304,190]])event('move',t,[x,-102]);
+    assert.ok(input.press.stroke && !input.press.grabbed);
+    event('move',306,[end,-102]);
+    assert.equal(input.press.grabbed,end===174);
+    if(input.press.grabbed)assert.equal(input.press.pinTarget[0],-16/1280);
+  }
+});
+
+test('small jitter at a visible hair edge does not accumulate into a tug',()=>{
+  const {input,view,event}=fixture();
+  view.scale=500;
+  view.pick=()=>({part:'head',zone:'hair'});
+  const [,y]=view.project('head');
+  event('down',0,[75,y-40]);
+  event('move',250,[53,y-40]);
+  event('move',500,[68,y-40]);
+  for(let n=1;n<=40;n++)event('move',500+2*n,[68+(n%2)*4,y-40]);
+  assert.ok(input.press.stroke);
+  assert.deepEqual(input.drain(),[['touch','head']]);
+});
+
+test('a fast diagonal tug out of the hair still crosses the native first-sample limit',()=>{
+  for(const grace of [0,80])for(const side of [-1,1]){
+    const {input,view,event}=fixture();
+    view.scale=500;
+    view.strokeGraceMs=grace;
+    const [,y]=view.project('head');
+    view.pick=()=>({part:'head',zone:'hair'});
+    event('down',0,[side*39,y-65]);
+    event('move',20,[side*66,y-39]);
+    const [touch,grab,move]=input.drain();
+    assert.deepEqual(touch,['touch','head']);
+    assert.deepEqual(grab,['grab','head']);
+    assert.deepEqual(move,['move',[side*27/500,1.62-26/500,0]]);
+  }
+});
+
 test('a long horizontal tug leaves the crown even if the picker still reports hair',()=>{
   const {input,view,event}=fixture();
   view.pick=()=>({part:'head',zone:'hair'});
@@ -323,6 +591,93 @@ test('native shoulder strokes tolerate a late sample but still pull beyond the e
   assert.ok(!input.press.grabbed);
   event('move',40,[x+60,y]);
   assert.ok(input.press.grabbed && input.press.pulling);
+});
+
+test('a live hair or forehead hit can sustain a slow stroke through a missing projection',()=>{
+  for(const zone of ['hair','forehead'])for(const reason of ['continue','miss','change','tug']){
+    const {input,view,event}=fixture();
+    view.scale=500;
+    let hit={part:'head',zone};
+    view.pick=()=>hit;
+    const [x,y]=view.project('head');
+    event('down',0,[x,y]);
+    event('move',150,[x+20,y]);
+    assert.ok(input.press.stroke);
+    const project=view.project;
+    view.project=()=>null;
+    if(reason==='miss')hit=null;
+    if(reason==='change')hit={part:'head',zone:'cheek',side:1};
+    const dx=reason==='tug'?38:21;
+    event('move',160,[x+dx,y]);
+    view.project=project;
+    if(reason==='continue'){
+      assert.equal(input.press.stroke?.time,160);
+      event('move',180,[x+23,y]);
+      assert.equal(input.press.stroke.time,180);
+      event('up',200,[x+23,y]);
+      assert.deepEqual(input.drain(),[['touch','head']]);
+    }else{
+      assert.deepEqual(input.drain(),[['touch','head'],['grab','head'],['move',[(dx-20)/500,1.62,0]]]);
+    }
+  }
+});
+
+test('losing the marker on the first sample past slop still respects hit and speed',()=>{
+  for(const [end,hit,grab] of [[400,true,false],[400,false,true],[20,true,true]]){
+    const {input,view,event}=fixture();
+    view.scale=80;
+    view.pick=()=>({part:'head',zone:'hair'});
+    const [x,y]=view.project('head');
+    event('down',0,[x,y]);
+    event('move',end*.75,[x+.033*80,y]);
+    assert.equal(input.press.stroke,null);
+    view.project=()=>null;
+    if(!hit)view.pick=()=>null;
+    event('move',end,[x+.044*80,y]);
+    assert.equal(input.press.grabbed,grab);
+    assert.equal(!!input.press.stroke,!grab);
+  }
+});
+
+test('time inside slop cannot hide a sudden tug when the head marker disappears',()=>{
+  for(const scale of [80,500])for(const sign of [-1,1])for(const dt of [10,120]){
+    const {input,view,event}=fixture();
+    view.scale=scale;
+    view.pick=()=>({part:'head',zone:'hair'});
+    const [,y]=view.project('head');
+    event('down',0,[0,y]);
+    event('move',120,[sign*.012*scale,y]);
+    assert.equal(input.press.stroke,null);
+    view.project=()=>null;
+    event('move',120+dt,[sign*.14*scale,y]);
+    assert.equal(input.press.grabbed,dt===10);
+    if(dt===10)assert.ok(Math.abs(input.press.pinTarget[0]-sign*.14)<1e-9);
+    else assert.ok(input.press.stroke);
+  }
+});
+
+test('the last head projection survives a host reusing its screen buffer',()=>{
+  for(const grace of [0,80])for(const first of [true,false]){
+    const {input,view,event}=fixture();
+    view.scale=500;
+    view.strokeGraceMs=grace;
+    view.pick=()=>({part:'head',zone:'hair'});
+    const screen=[0,0];
+    view.project=()=>screen;
+    event('down',0,[0,-20]);
+    if(!first){
+      screen[0]=5;
+      event('move',150,[20,-20]);
+    }
+    // The next projection belongs to a different joint.
+    screen[1]=125;
+    view.project=()=>null;
+    event('move',160,[21,-20]);
+    assert.deepEqual(input.drain(),[['touch','head']]);
+    const {side,depth}=input.press.stroke;
+    assert.ok(Math.abs(side-(first?21:16)/500/.11)<1e-9);
+    assert.ok(Math.abs(depth-(.045-.04)/.12)<1e-9);
+  }
 });
 
 test('a missing head projection is held for 80 ms, then yields to a pull',()=>{
@@ -571,6 +926,31 @@ test('a confirmed reversal on the hold deadline wins over the lock timer',()=>{
   move(600,-.008);
   assert.deepEqual(input.drain(),[['touch','leftShoulder']]);
   assert.equal(input.press.caressTime,600);
+});
+
+test('a slow reversal just past slop on the hold sample still cancels a lift',()=>{
+  for(const sign of [-1,1])for(const type of ['move','up']){
+    const {input,view,part,event,move,tick}=atSurface('shoulder',500);
+    const [x,y]=view.project(part);
+    move(420,sign*.008);
+    event(type,600,[x-sign*9,y]);
+    tick(700);
+    assert.deepEqual(input.drain(),[['touch',part]]);
+    if(type==='move')assert.equal(input.press.caressTime,600);
+    else assert.equal(input.press,null);
+  }
+});
+
+test('straight motion, a fast or distant return and an acquired lift keep the lock',()=>{
+  for(const [start,end,locked] of [[420,.028,false],[595,-.018,false],
+    [420,-.10,false],[420,-.018,true]]){
+    const {input,move,tick}=atSurface('shoulder',500);
+    move(start,.008);
+    if(locked)tick(600);
+    move(600,end);
+    assert.deepEqual(input.drain().map(c=>c[0]),['touch','grab','lift','move']);
+    assert.ok(input.press.locked);
+  }
 });
 
 test('a new movement sample on the pin deadline restarts stillness before pinning',()=>{
@@ -855,6 +1235,25 @@ test('hover on a constrained head forwards a pair of coordinates, never the eye 
     const result=createPerformance()(JSON.parse(JSON.stringify(request)));
     assert.equal(result.error,undefined);
     assert.ok(Number.isFinite(result.pose.gaze.x));
+  }
+});
+
+test('only a live tap can supply a side after focus loss or a new press',()=>{
+  for(const type of ['cancel','suspend','down']){
+    const {input,view,event}=fixture();
+    const [x,y]=view.project('head');
+    const point=[x-.04*view.scale,y];
+    view.pick=()=>({part:'head',zone:'hair'});
+    event('down',0,point);
+    event('up',150,point);
+    event('leave',170);
+    event('down',180); // No coordinates, so the press is rejected.
+    assert.equal(input.tap.zone,'hair');
+    assert.ok(input.tapSide<0);
+    event(type,500,[x,y]);
+    if(type==='down')event('up',2000,[x,y]);
+    assert.equal(input.tap,null);
+    assert.ok(input.tapSide==null);
   }
 });
 

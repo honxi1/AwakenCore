@@ -1,4 +1,5 @@
 import {validPerformance} from './director.mjs';
+import {directTouchSite} from './sites.mjs';
 
 const finite=Number.isFinite;
 const object=x=>x!=null && typeof x==='object' && !Array.isArray(x);
@@ -11,6 +12,13 @@ const joints=['hips','spine','chest','neck','head',...['left','right'].flatMap(s
   ['Shoulder','Elbow','Hand','Hip','Knee','Ankle'].map(joint=>side+joint))];
 const part=x=>joints.includes(x) || x==='leftToe' || x==='rightToe';
 const positive=x=>finite(x) && x>0;
+const directTouch=t=>object(t)&&['left','right'].includes(t.hand)&&
+  ['thumb','index','middle','ring','little','palm'].includes(t.source)&&
+  directTouchSite(t.part,t.zone,t.side)&&
+  finite(t.since)&&vector(t.point)&&vector(t.velocity)&&vector(t.normal)&&
+  Math.abs(Math.hypot(...t.normal)-1)<.001&&finite(t.depth)&&t.depth>=0&&t.depth<=.25;
+const directTouches=list=>Array.isArray(list)&&list.length<=2&&Array.from(list).every(directTouch)&&
+  (list.length<2||list[0].hand!==list[1].hand);
 const hit=h=>object(h) && part(h.part) && finite(h.since) &&
   numbers(h,'side','x','y','x0','y0','caressTime') && optional(h.scale,positive) &&
   optional(h.origin,vector) && optional(h.right,vector) && optional(h.up,vector) &&
@@ -40,6 +48,7 @@ export function validStep(r){
   return finite(dt) && dt>=0 && dt<=.1 && optional(r.now,finite) && validFrame(frame) &&
     object(scene) && optional(scene.offer?.part,part) && optional(scene.attention?.event?.part,part) &&
     optional(r.contact,validPerformance) && object(i) && optional(i.retireArms,x=>typeof x==='boolean') &&
+    optional(i.touches,directTouches)&&
     optional(i.tap,hit) && optional(i.press,hit) && optional(i.fear,x=>typeof x==='boolean') &&
     optional(i.touchStyle,x=>x==='warm'||x==='cover') &&
     optional(i.hover,part) && optional(i.cursor,point) && numbers(i,'tapSide') &&

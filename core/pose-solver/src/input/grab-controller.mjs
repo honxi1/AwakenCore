@@ -5,6 +5,20 @@ const positive = n => Number.isSafeInteger(n) && n > 0;
 const flag = x => x === undefined || typeof x === 'boolean';
 const seconds = x => Number.isFinite(x) && x >= 0;
 
+// A quarter second is exact in binary. Allow for rounding at a clock
+// boundary, but a full representable step over the gap must reset dwell.
+const dwellGap = (now, last) => (now - .25) - last >= .5 * Number.EPSILON * now;
+
+function dwellDue(now, start) {
+  const elapsed = now - start;
+  if (elapsed >= .6 - 1e-9) return true;
+  // Absolute timestamps can be coarser than a nanosecond. Only near
+  // the deadline, allow one unit of the clock's floating-point spacing.
+  if (elapsed <= 0 || .6 - elapsed > Number.EPSILON * now) return false;
+  const scale = 2 ** Math.floor(Math.log2(now));
+  return .6 - elapsed <= Number.EPSILON * (scale > now ? scale/2 : scale);
+}
+
 export function validGrab(m) {
   if (!m || !flag(m.mouse) || !flag(m.touchOnly) || !flag(m.depth) ||
       (m.zone !== undefined && typeof m.zone !== 'string')) return false;
@@ -67,10 +81,12 @@ export class GrabController {
       } else if (!m.cancelled) {
         const point = new Vector3().fromArray(m.target);
         if (m.phase === 'move' && !g.grip.rigid && liftPoints.includes(g.bone)) {
-          if (point.distanceTo(g.start) > .045) g.auto = false;
-          if (g.dwellStart === null || m.t - this.time > .25 || tickTime - g.lastFresh > .25)
+          // A translated 45 mm displacement can round just above the limit.
+          if (g.auto && point.distanceTo(g.start) > .045 + Number.EPSILON * Math.max(1, g.start.length()))
+            g.auto = false;
+          if (g.dwellStart === null || dwellGap(m.t, this.time) || dwellGap(tickTime, g.lastFresh))
             g.dwellStart = m.t;
-          if ((m.lift || (g.auto && m.t - g.dwellStart >= .6 - 1e-9)) && body.beginLift(g.bone)) {
+          if ((m.lift || (g.auto && dwellDue(m.t, g.dwellStart))) && body.beginLift(g.bone)) {
             // Rebase once at the live joint, without adding the initial drag.
             g.grip = body.grip;
             g.origin.fromArray(body.pose[g.bone]);
@@ -115,7 +131,13 @@ export class WireGrabController extends GrabController {
     if (m.anchor !== 'unpinAll' && !start && mouse !== !!this.mouse) return false;
     const previous = this.id;
     if (start && mouse !== !!this.mouse) {
-      this.cancel();
+      // Pin and touch-only starts cancel in applyEvent after validation.
+      // Body.grab rejects a lift or a drag outliving its last pin.
+      // Cancelling first would drop the current press without a successor.
+      if (m.anchor !== 'pin' && !m.touchOnly) {
+        if (body.lift || body.anchors?.count === 0) return false;
+        this.cancel();
+      }
       this.id = 0;
     }
     if (!this.applyEvent(body,m,tickTime)) {

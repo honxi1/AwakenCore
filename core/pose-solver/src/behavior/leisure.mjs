@@ -3,19 +3,23 @@ import {approach,clamp,dot,rotate,segment,sub} from '../model/math.mjs';
 // Optional quiet activities. Times are seconds on the scene clock. Pick among
 // eligible actions, leaving long gaps and never queuing work during a grab.
 // name, initial wait, cooldown, relative weight, minimum and maximum length
-const choices=[
-  ['squat',12,72,3,5,10],
-  ['stroll',12,55,3,2.6,3.4],
+const stationary=[
   ['think',18,105,2,.3,.3],
   ['stretch',35,140,1.4,.3,.3],
   ['yawn',54,160,1.2,.3,.3],
   ['nap',65,155,3,8,19],
   ['check_hand',115,210,.45,1.48,1.48],
 ];
+const choices=[
+  ['squat',12,72,3,5,10],
+  ['stroll',12,55,3,2.6,3.4],
+  ...stationary,
+];
 
 export class Leisure {
-  constructor(seed){
+  constructor(seed,stationaryIdle=false){
     this.seed=seed;
+    this.stationaryIdle=stationaryIdle;
     this.until=new Map();
     this.next=this.range(15,29);
     this.glance=this.range(2.6,5.3);
@@ -29,7 +33,8 @@ export class Leisure {
   }
   choose(b){
     const t=b.time;
-    const pool=choices.filter(([id,delay])=>id!==this.last && t-this.rested>=delay &&
+    const actions=this.stationaryIdle?stationary:choices;
+    const pool=actions.filter(([id,delay])=>id!==this.last && t-this.rested>=delay &&
       t>=(this.until.get(id)??0));
     if(!pool.length){this.next=t+6;return;}
     let pick=this.range(0,pool.reduce((sum,row)=>sum+row[3],0));

@@ -21,10 +21,10 @@ export function summarize(take){
 
 // Preserve packet boundaries. Commands occur once even with zero or many
 // physics samples. The header is sufficient to reconstruct a fresh scene.
-export function* datasetRows(take,{split,decision,note}={}){
+export function* datasetRows(take,{split,decision,note,reference}={}){
   if(decision!=='include'||!['train','validation','test'].includes(split)||!note?.trim())
     throw new Error('Review, assign a split and explain the selection before exporting');
-  const result=replay(take);
+  const result=replay(take,{reference});
   if(!result.ok)throw new Error('Replay mismatch at packet '+result.index+' '+result.path);
   const {ticks,...header}=take;
   if(!ticks.some(t=>t.samples.length))throw new Error('No physical samples');

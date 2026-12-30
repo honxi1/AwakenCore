@@ -101,21 +101,18 @@ function edgeFilter(renderer,ports){
   });
   const plane=new T.Mesh(new T.PlaneGeometry(2,2),material),camera=new T.Camera();
   plane.frustumCulled=false;
-  let checked=false;
+  const gl=renderer.getContext();
   return {
     apply(p,scale){
-      if(p.width<width||p.height<height)return false;
-      // The unfiltered scene is already on screen. Preserve it if this
-      // device forbids GPU copies from an opaque framebuffer.
+      if(p.width<width||p.height<height)return;
+      // A failed WebGL copy need not throw. Check each eye before drawing:
+      // otherwise the texture can still contain the previous eye or frame.
       renderer.copyFramebufferToTexture(texture,origin.set(p.x,p.y));
-      if(!checked){
-        const gl=renderer.getContext();
-        if(gl.getError()!==gl.NO_ERROR)return false;
-        checked=true;
-      }
+      const code=gl.getError();
+      if(code!==gl.NO_ERROR)return code;
       renderer.setViewport(p.x/scale,p.y/scale,width/scale,height/scale);
       renderer.render(plane,camera);
-      return true;
+      return gl.NO_ERROR;
     },
     dispose(){plane.geometry.dispose();material.dispose();texture.dispose();}
   };
@@ -149,6 +146,11 @@ export function directDisplay(renderer,session,rig,{smooth=false,subject}={}){
   function fail(reason){
     error=reason;
     throw new Error(reason);
+  }
+  function checkError(code){
+    if(code===gl.NO_ERROR)return;
+    error='GL 0x'+code.toString(16);
+    if([gl.INVALID_FRAMEBUFFER_OPERATION,gl.OUT_OF_MEMORY,gl.CONTEXT_LOST_WEBGL].includes(code))fail(error);
   }
   // Read only a sample of our own sky inside the active XR frame. Some
   // runtimes cannot read an opaque surface. That must never stop rendering.
@@ -215,19 +217,18 @@ export function directDisplay(renderer,session,rig,{smooth=false,subject}={}){
           renderer.setViewport(p.x/scale,p.y/scale,p.width/scale,p.height/scale);
           renderer.render(world,eye);
           if(filter){
-            let ok=false;
-            try{ok=filter.apply(p,scale);}catch{/* Some XR surfaces are write-only. */}
-            if(!ok){filter.dispose();filter=null;sampling='单采样';}
+            let code;
+            try{code=filter.apply(p,scale);}catch{/* Some XR surfaces are write-only. */}
+            if(code!==gl.NO_ERROR){
+              filter.dispose();filter=null;sampling='单采样';
+              if(code!==undefined)checkError(code);
+            }
           }
         }
       }
       if(probe){
         if(gl.getParameter(gl.FRAMEBUFFER_BINDING)!==fb)fail('头显缓冲区被切换');
-        const code=gl.getError();
-        if(code!==gl.NO_ERROR){
-          error='GL 0x'+code.toString(16);
-          if([gl.INVALID_FRAMEBUFFER_OPERATION,gl.OUT_OF_MEMORY,gl.CONTEXT_LOST_WEBGL].includes(code))fail(error);
-        }
+        checkError(gl.getError());
         // WebGL 2 cannot read an unresolved multisample framebuffer.
         if(!multisampled){
           if(intro)card=sample(ports,true);

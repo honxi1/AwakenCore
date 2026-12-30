@@ -7,6 +7,7 @@ import {SuspensionReflex,jointLimits} from './suspended-motors.mjs';
 import {SuspendedAttention} from './suspended-attention.mjs';
 import {LiftSupport} from './lift-support.mjs';
 import {AnchorBalance} from './anchor-balance.mjs';
+import {ContactSupport} from './contact-support.mjs';
 import {minSpan,standardRig} from '../model/rig.mjs';
 import {resolveJointLimits} from '../model/joint-limits.mjs';
 
@@ -377,7 +378,15 @@ export class SuspendedBody {
     distance(mid,end,b);
   }
 
-  step(dt,goal) {
+  // Keep material contacts on the body they were measured on, including
+  // when a wrist lift becomes a drag, an anchor or a free landing.
+  samplePalms(palms,surfaces,dt,receiving=false){
+    if(!palms&&!this.palmState)return;
+    const s=this.palmState??=new ContactSupport();
+    return s.prepare(palms,surfaces,dt,receiving)?s:undefined;
+  }
+
+  step(dt,goal,pad,fraction) {
     const {nodes,pin,meanV}=this;
     // A swept knee is only one rigid link from the pelvis. A hard cursor
     // reversal can otherwise accelerate every link to the speed of the
@@ -391,8 +400,9 @@ export class SuspendedBody {
     mean(nodes,'v',meanV);
     const momentum=goal ? this.wristMomentum() : undefined;
     this.support.prepare(this,!!goal,dt);
-    this.reflex.step(this,dt,!!goal);
+    this.reflex.step(this,dt,!!goal,null,pad);
     this.dampTorsoSpin(dt,!!goal);
+    pad?.drive(this,dt,fraction,!!goal);
     // Internal damping preserves the centre-of-mass velocity in free fall.
     const loss=1-Math.exp(-(this.onFloor ? 5.6 : 1.22)*dt);
     for (const n of nodes) {
@@ -482,7 +492,7 @@ export class SuspendedBody {
     this.age+=dt;
   }
 
-  stepAnchors(dt,anchors,exertion=null) {
+  stepAnchors(dt,anchors,exertion=null,support=null,fraction=1) {
     const {nodes,meanV}=this;
     const held=anchors.length>0;
     this.pinnedNodes=held ? new Set(anchors.map(a=>a.node)) : null;
@@ -510,10 +520,11 @@ export class SuspendedBody {
     mean(nodes,'v',meanV);
     const momentum=held ? this.wristMomentum() : undefined;
     this.support.prepare(this,held,dt);
-    this.reflex.step(this,dt,held,exertion);
+    this.reflex.step(this,dt,held,exertion,support);
     exertion?.applyForces(this,anchors,dt);
     if (anchors.length>=2) this.dampMultiAnchorSpin(dt,anchors);
-    else this.dampTorsoSpin(dt,held);
+    else this.dampTorsoSpin(dt,held||!!support);
+    support?.drive(this,dt,fraction);
     const rigidCount=anchors.filter(a=>!a.soft && a.rope===0).length;
     // Keep linear air drag light so 9.81 m/s^2 gravity feels crisp and heavy;
     // rotational stability is handled separately by dampMultiAnchorSpin / dampTorsoSpin.
@@ -807,8 +818,11 @@ export class SuspendedBody {
       this.pin.w=0;
     }
     const before=this.pin.p.clone();
-    for (let i=1;i<=2;i++)
-      this.step(dt/2,goal && before.clone().lerp(goal,i/2));
+    const pad=this.palmState?.live.length?this.palmState:null;
+    for (let i=1;i<=2;i++){
+      const f=pad?.fraction(body.remainder+(2-i)*dt/2);
+      this.step(dt/2,goal && before.clone().lerp(goal,i/2),pad,f);
+    }
     this.pose(body,lift,dt);
     return lift.released && this.still>.2;
   }

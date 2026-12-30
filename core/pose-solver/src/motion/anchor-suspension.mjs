@@ -74,10 +74,40 @@ export class AnchorSuspension {
   }
 
   get state() {
-    if (this.armSupport && this.released && this.lift?.plant) return 'landing';
+    if(this.support&&!this.count&&!this.drag)return this.released?'landing':this.airborne?'suspended':'settle';
+    if ((this.armSupport||this.lift?.plant?.from.rigid?.supported) && this.released && this.lift?.plant) return 'landing';
     if (this.lift) return this.lift.rise ? 'rise' : !this.count ? (this.lift.airborne ? 'landing' : 'locked') :
       (this.lift.airborne && !this.lift.balance?.flying) ? 'suspended' : 'locked';
     return this.rise ? 'rise' : this.released ? 'landing' : this.airborne ? 'suspended' : 'locked';
+  }
+
+  carry(body,support) {
+    this.support=support;
+    // Keep the same display calibration and foot handoff when a trigger
+    // takes over from a palm. This flag confers no contact force.
+    this.fromSupport=true;
+    this.doll=new SuspendedBody(body,'hips');
+    this.doll.palmState=support;
+  }
+
+  // A released body can settle back onto real contacts during a handoff,
+  // but a fall from an unrelated grab cannot acquire a resting palm.
+  get receiving(){
+    return (this.fromSupport||this.doll?.palmState?.weight)&&this.airborne&&(!this.released||this.drop<.12);
+  }
+
+  get acceptsContact(){
+    return !this.rise&&!!(this.count||this.drag||this.doll&&this.receiving);
+  }
+
+  sampleSupport(palms,surfaces,dt){
+    if(!this.doll||this.rise||this.lift||(!this.support&&!this.acceptsContact))return;
+    const held=!!(this.drag||this.count);
+    const live=this.doll.samplePalms(palms,surfaces,dt,this.receiving);
+    // Keep the empty report during a free landing. A grip only needs the
+    // report when the other hand is actually supporting the body.
+    if(live||held)this.support=live;
+    return live;
   }
 
   adoptLiftDoll(body) {
@@ -164,6 +194,16 @@ export class AnchorSuspension {
 
   afterUnpin() {
     this.doll?.dampRelease();
+    // Two incompatible goals may have left the surviving joint short of
+    // its requested point. Start the single-constraint solve at the visible
+    // joint, then take up the remaining distance at a bounded speed.
+    if(this.count===1&&this.doll){
+      const a=this.anchors.values().next().value;
+      const p=this._body.pose[a.part];
+      if(!a.rope&&!a.part.endsWith('Hand')&&p&&Math.hypot(...sub(a.target,p))>.012){
+        a.current=[...p];a.catchUp=true;
+      }
+    }
     // A separate pointer may still be pulling. Reporting a landing now
     // would make the host drop capture before it can send the release.
     if (!this.count && !this.drag) {
@@ -263,11 +303,39 @@ export class AnchorSuspension {
     return active;
   }
 
+  // Preserve shoulder width and the same minimum knee separation enforced
+  // by the suspended body. Otherwise a crossed pair forces a torso flip
+  // or hides a penetration until one of the two joints is released.
+  // Requested targets remain available unchanged in frame.anchors.
+  alignPair(body,dt){
+    if(this.count!==2||this.drag)return;
+    const leg=this.anchors.has('leftKnee'),joint=leg?'Knee':'Shoulder';
+    const l=this.anchors.get('left'+joint),r=this.anchors.get('right'+joint);
+    if(!l||!r||l.rope||r.rope)return;
+    const axis=new Vector3(...body.pose[l.part]).sub(new Vector3(...body.pose[r.part]));
+    const width=leg ? .152 : Math.abs(this.doll.leftShoulder.x-this.doll.rightShoulder.x);
+    if(!(width>.08&&axis.lengthSq()>.001))return;
+    axis.normalize();
+    const delta=new Vector3(...l.target).sub(new Vector3(...r.target));
+    if(leg&&delta.length()>=width&&delta.dot(axis)>width*.12)return;
+    if(delta.dot(axis)>width*.12){
+      const angle=axis.angleTo(delta);
+      axis.lerp(delta.normalize(),Math.min(1,dt*3.6/Math.max(1e-6,angle))).normalize();
+    }
+    const center=new Vector3(...l.current).lerp(new Vector3(...r.current),.5);
+    const desired=new Vector3(...l.target).lerp(new Vector3(...r.target),.5);
+    center.add(desired.sub(center).clampLength(0,2.3*dt));
+    l.current=center.clone().addScaledVector(axis,width*.5).toArray();
+    r.current=center.addScaledVector(axis,-width*.5).toArray();
+    return true;
+  }
+
   solve(body, dt) {
     if (this.lift) {
       const first = this.anchors.values().next().value;
       if (first) this.lift.move(first.target);
       const active = this.lift.advance(body, dt);
+      if(this.lift.plant?.from.rigid?.supported&&body.pose.rigid)body.pose.rigid.supported=true;
       if (body.lift) {
         this.lift = body.lift;
         body.lift = null;
@@ -284,14 +352,16 @@ export class AnchorSuspension {
     }
     if (this.rise) return this.rise.advance(body, dt);
     const list = [];
+    const paired=this.alignPair(body,dt);
     for (const a of this.anchors.values()) {
       const node = this.doll[a.part];
       if (!node) continue;
       const dragged = this.drag?.part === a.part;
       const goal = dragged ? this.drag.target : a.target;
-      const speed = a.part.endsWith('Hand') && this.anchors.size>1 ? 5 : dragged ? 8 :
+      const speed = a.catchUp ? 1.55 : a.part.endsWith('Hand') && this.anchors.size>1 ? 5 : dragged ? 8 :
         a.fromLift ? liftSpeed : maxPullSpeed;
-      a.current = add(a.current, limit(sub(goal, a.current), speed * dt));
+      if(!paired)a.current = add(a.current, limit(sub(goal, a.current), speed * dt));
+      if(a.catchUp&&Math.hypot(...sub(goal,a.current))<.001)a.catchUp=false;
       const t = a.current;
       list.push({part: a.part, node, target: new Vector3(t[0], t[1], t[2]), rope: dragged ? 0 : a.rope});
     }
@@ -305,14 +375,20 @@ export class AnchorSuspension {
         list.push({part: this.drag.part, node, target: clamped, rope: 0, soft: this.anchors.size > 0});
       }
     }
-    const releasedNow = list.length === 0;
+    const pad=this.support;
+    const releasedNow=list.length===0&&!pad?.live.length;
+    if(pad){
+      this.released=releasedNow;
+      if(!releasedNow)this.drop=0;
+    }
     if (!releasedNow) this.armSupport = null;
     if (releasedNow && this.doll.balance.active) this.armSupport = this.doll.pin.name;
     if (releasedNow) this.drop += dt;
-    const activeSuspended = !this.doll.onFloor && !this.doll.standing && !releasedNow;
+    const activeSuspended = list.length>0 && !this.doll.onFloor && !this.doll.standing;
     this.exertion.step(dt, activeSuspended, list);
     for (let i = 0; i < 2; i++) {
-      this.doll.stepAnchors(dt / 2, list, this.exertion);
+      const f=pad?.fraction(body.remainder+(1-i)*dt/2);
+      this.doll.stepAnchors(dt / 2, list, this.exertion,pad,f);
     }
     const first = this.anchors.values().next().value;
     // The host retains the requested anchors. For IK, use the point the
@@ -328,6 +404,8 @@ export class AnchorSuspension {
       exertion: this.exertion,
     };
     this.doll.pose(body, proxy, dt);
+    if(pad&&!list.length)body.pose.held=null;
+    if(this.fromSupport)body.pose.rigid.supported=true;
     // The calibration lives on the grips that own it. A plain second pin
     // uses absolute coordinates, even if its neighbour came from a lift.
     const offset = (first ?? this.drag)?.offset;
@@ -338,9 +416,12 @@ export class AnchorSuspension {
     // Use the same contact, capture distance and impact budget as a
     // released single grip. Enter the ordinary stance from the actual
     // landing pose only after a free shoe has taken the load.
-    const foot = releasedNow && this.armSupport && this.doll.support.catch(this.doll, false);
+    const planted=this.fromSupport&&releasedNow&&this.doll.up.y>.72&&this.doll.hips.p.y>.58&&
+      this.doll.limbs.find(l=>l.leg&&l.end.p.y<=l.end.r+.006);
+    const foot=planted?.side||(releasedNow && this.armSupport && this.doll.support.catch(this.doll, false));
     if (foot) {
-      this.lift = new RigidLift(body, this.armSupport);
+      this.support=null;
+      this.lift = new RigidLift(body, planted?'hips':this.armSupport);
       this.lift.doll = this.doll;
       this.lift.drop = this.drop;
       this.lift.release();
@@ -348,6 +429,7 @@ export class AnchorSuspension {
       this.doll = null;
       this.airborne = false;
     } else if (releasedNow && this.doll.still > .2) {
+      this.support=null;
       this.rise = new LiftRise(body);
     }
     return true;

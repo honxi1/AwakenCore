@@ -9,7 +9,7 @@ function detach(value) {
   return copy;
 }
 
-export function frameOf(b, anchors, exertion) {
+export function frameOf(b, anchors, exertion, support=b.palmSupport) {
   // Snapshot mutable contacts on each 120 Hz substep; never serialize live
   // solver instances, constraints, camera history or the current input.
   const {pose,time,position,velocity,steps,state,tension,grip,recovery,stride}=b;
@@ -19,6 +19,7 @@ export function frameOf(b, anchors, exertion) {
       ...(grip.handoff ? {handoff:true} : {}),
       wrist:grip.part.endsWith('Hand'),offered:!!grip.offered,guidance:{mode:grip.guidance?.mode ?? 'none'}} : null,
     ...(anchors?.length ? {anchors} : {}),
+    ...(support?{support:support.snapshot()}:{}),
     ...(exertion ? {exertion} : {}),
     recovery:recovery ? {back:recovery.back,seated:recovery.seated,lateral:recovery.lateral,
       first:recovery.first,plan:recovery.plan && {kind:recovery.plan.kind,palms:recovery.plan.palms}} : null,

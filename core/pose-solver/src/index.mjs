@@ -52,7 +52,8 @@ export function createSolver({travelRadius=1.5, shoulderSlope=.125, reflectZ=tru
     if (!palm) return;
     // A wave and touch are edges. An open hand stays present for multiple
     // frames, so extend our hand only once per approach, after any reflex.
-    if (palm.touch && !body.offer && !body.gesture) body.touch(palm.touch);
+    // A screen tap on the head has no physical approach direction.
+    if (palm.touch && !body.offer && !body.gesture) body.touch(palm.touch,{projected:palm.touch==='head'});
     if (palm.pet != null) body.petHead(palm.pet);
     else if (palm.invite && !invited && body.canOfferHand() &&
         body.attention.sees(body,palm.invite) && body.offerHand(palm.invite)) invited = palm.invite;

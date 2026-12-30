@@ -3,6 +3,7 @@ import {sub,length} from '../model/math.mjs';
 import {MAX_STEP} from '../model/time.mjs';
 import {resolveJointLimits} from '../model/joint-limits.mjs';
 import {validPerformance} from '../performance/director.mjs';
+import {validSurfaces,validPalms} from '../actor/contact-field.mjs';
 
 const object=x=>x!==null && typeof x==='object' && !Array.isArray(x);
 const flag=x=>typeof x==='boolean';
@@ -32,12 +33,13 @@ export function validAnchor(c) {
       (options.rope===undefined || (Number.isFinite(options.rope) && options.rope>=0 && options.rope<=10))));
 }
 
-function validCommand(c) {
+export function validCommand(c) {
   if (!Array.isArray(c)) return false;
   const [op,a,b]=c;
   switch (op) {
     case 'notice': return c.length===2 && (a===null || point(a));
-    case 'touch': return c.length===2 && point(a);
+    case 'touch': return c.length===2 ? point(a) : c.length===3 && a==='head' &&
+      object(b) && Object.keys(b).length===1 && Object.hasOwn(b,'projected') && flag(b.projected);
     case 'grab': return c.length===2 ? point(a) : c.length===3 && wrist(a) && validArmSample(b);
     case 'move': return c.length===2 && xyz(a);
     case 'lift': return c.length===3 && liftPoints.includes(a) && xyz(b) && Math.hypot(...b)<2;
@@ -51,19 +53,38 @@ function validCommand(c) {
   }
 }
 
+export function validContacts(input){
+  return (input.surfaces===undefined||validSurfaces(input.surfaces))&&
+    (input.palms===undefined||validPalms(input.palms,input.surfaces));
+}
+
+// A local controller can bias the equilibrium torso axis in world X/Z.
+// A unit vertical plus this slope is less than three degrees from vertical.
+export function validBalanceTarget(v){
+  return v===undefined||Array.isArray(v)&&v.length===2&&Number.isFinite(v[0])&&
+    Number.isFinite(v[1])&&Math.hypot(v[0],v[1])<=.05;
+}
+
 // Validate the complete input before allowing observer, commands or clocks
 // to change. Iterate by index because Array.every skips missing elements.
 export function validRequest(input, initialized, enabled=false) {
   if (!object(input) || input.v!==1) return false;
   if (input.op==='init') {
+    if(input.surfaces!==undefined||input.palms!==undefined||input.balanceTarget!==undefined)return false;
     const {trial=false,rig,performance=false,jointLimits}=input;
     return flag(trial) && flag(performance) && (rig==null || object(rig)) &&
       (input.hoverReach===undefined || flag(input.hoverReach)) &&
+      (input.stationaryIdle===undefined || (trial && flag(input.stationaryIdle))) &&
       (input.idleSeed===undefined || (trial && Number.isInteger(input.idleSeed) &&
         input.idleSeed>=0 && input.idleSeed<=0xffffffff)) &&
       (jointLimits===undefined || resolveJointLimits(jointLimits)!==null);
   }
   const {commands=[],dt,view,observer,capture=false,partner}=input;
+  if(!validContacts(input)||!validBalanceTarget(input.balanceTarget))return false;
+  // One frame of horizontal hand pressure, in world metres / second².
+  // Reject malformed inputs before any of the other commands can run.
+  if(input.push!==undefined&&(!xyz(input.push)||input.push[1]!==0||
+    Math.hypot(...input.push)>9.5))return false;
   const room=partner?.walkRoom;
   if(partner?.evade!==undefined && (!Number.isFinite(partner.evade)||Math.abs(partner.evade)>1.65))return false;
   if(room!==undefined && (!Array.isArray(room)||room.length!==2||

@@ -1,6 +1,6 @@
 import {DT,HZ} from '../model/time.mjs';
 import {interactionPoints,liftPoints,validTarget} from '../model/interaction-points.mjs';
-import {validRequest} from '../scene/request.mjs';
+import {validRequest,validBalanceTarget} from '../scene/request.mjs';
 import {copy,recordingInit,recordingStep} from './trace.mjs';
 
 const text=x=>typeof x==='string' && x.trim().length>0;
@@ -18,8 +18,8 @@ function request(input,op,performance=false){
   };
 }
 
-// The public display snapshot has hand support weights, not impulses or foot
-// contact sensors. Check both toe and ankle height to allow the foot to roll.
+// The character's pose has hand weights, not impulses or foot sensors.
+// Check both toe and ankle height to allow the foot to roll.
 function support(pose,rest){
   const out={airborne:pose.rigid?.airborne??null};
   for(const side of sides){
@@ -28,6 +28,27 @@ function support(pose,rest){
       footNearFloorEstimate:!out.airborne && (near('Ankle') || near('Toe'))};
   }
   return out;
+}
+
+// These are the simulated loads carried by the player's hands. Keep
+// them separate from the character's hand animation and floor estimate.
+function palmSupport(report){
+  if(report==null)return null;
+  const {weight,load}=report,hands={};
+  if((weight!==undefined&&!(Number.isFinite(weight)&&weight>0))||
+      !Number.isFinite(load)||!report.hands)throw new TypeError('Invalid palm support');
+  for(const side of sides){
+    const hand=report.hands[side];
+    if(!hand)continue;
+    const {site,normal,friction,vertical,sliding,slip,base,joint}=hand;
+    if(!text(site)||![normal,friction,vertical,slip].every(Number.isFinite)||
+        normal<0||friction<0||slip<0||typeof sliding!=='boolean'||
+        (base!==undefined&&!text(base))||(joint!==undefined&&!text(joint)))
+      throw new TypeError('Invalid hand load');
+    hands[side]={site,normal,friction,vertical,sliding,slip,base,joint};
+  }
+  if(!validBalanceTarget(report.balance))throw new TypeError('Invalid applied balance target');
+  return {weight,load,hands,...(report.balance?{balance:[...report.balance]}:{})};
 }
 
 function observe(reply,rest){
@@ -56,7 +77,8 @@ function observe(reply,rest){
     throw new TypeError('Invalid grip observation');
   const grip=g?{part:g.part,target:g.target,rigid:g.rigid,mode:g.guidance?.mode??null}:null;
   return copy({clock:reply.clock,poseTime:f.time,state:f.state,position:f.position,velocity:f.velocity,
-    pose,grip,anchors,support:support(p,rest??p),lift:reply.lift,recovery:!!f.recovery,
+    pose,grip,anchors,support:support(p,rest??p),palmSupport:palmSupport(f.support),
+    lift:reply.lift,recovery:!!f.recovery,
     canOffer:reply.canOffer,turning:reply.turning??false,steps:f.steps,falls:reply.falls});
 }
 

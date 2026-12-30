@@ -7,6 +7,7 @@ node_modules/three/src/math/Quaternion.js
 node_modules/three/src/math/Vector3.js
 pose-solver/src/actor/balance.mjs
 pose-solver/src/actor/body.mjs
+pose-solver/src/actor/contact-field.mjs
 pose-solver/src/actor/life-layer.mjs
 pose-solver/src/actor/local-floor.mjs
 pose-solver/src/actor/pose.mjs
@@ -32,6 +33,7 @@ pose-solver/src/motion/anchor-balance.mjs
 pose-solver/src/motion/anchor-suspension.mjs
 pose-solver/src/motion/ankle-grab.mjs
 pose-solver/src/motion/ankle-limits.mjs
+pose-solver/src/motion/contact-support.mjs
 pose-solver/src/motion/fall-expression.mjs
 pose-solver/src/motion/fall-plan.mjs
 pose-solver/src/motion/fall-reference.mjs

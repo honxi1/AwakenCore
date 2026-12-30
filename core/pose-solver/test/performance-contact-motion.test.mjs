@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ContactMotion} from '../src/performance/contact-motion.mjs';
+import {standingFrame} from '../../examples/performance/frame.mjs';
 
 const pose={yaw:0,headYaw:0,headPitch:0,roll:0,
   hips:[0,.89,0],spine:[0,1.01,0],chest:[0,1.29,0],neck:[0,1.43,0],head:[0,1.58,0],
@@ -70,6 +71,39 @@ test('waist reflexes draw the near hand in and back without raising either wrist
         assert.ok(pose[hand][2]-p[hand][2]>.025);
       }
     }
+  }
+});
+
+test('a display-only smile preserves the startle flight and shoulder-relative wrist height',()=>{
+  for(const sign of [-1,1]){
+    const {motion,s}=start('startle','waist',sign);
+    const control=start('startle','waist',sign).motion;
+    s.frame=standingFrame(0);
+    const base=s.frame.pose,smile={weight:0,smile:.5};
+    const height=(p,side)=>p[side+'Hand'][1]-p[side+'Shoulder'][1];
+    for(let n=0;n<=66;n++){
+      s.t=n/60;
+      const ref=control.update(base,s);
+      const p=motion.update(n<15?base:{...base,offer:smile},s);
+      if(n===15)assert.ok(p.leftAnkle[1]-base.leftAnkle[1]>.05);
+      for(const side of sides){
+        assert.deepEqual(p[side+'Ankle'],ref[side+'Ankle']);
+        assert.deepEqual(p[side+'Hand'],ref[side+'Hand']);
+        assert.ok(height(p,side)-height(base,side)<.001);
+      }
+    }
+  }
+});
+
+test('a residual smile permits protection while a real offer cancels it',()=>{
+  for(const offer of [null,{}, {weight:0,smile:.5},{weight:.6}]){
+    const {motion,s}=start('waist','waist');
+    s.frame.pose={...pose,offer};
+    s.t=.24;
+    const display={...pose,offer:offer??{weight:0,smile:.5}};
+    const p=motion.update(display,s);
+    if(offer)assert.equal(p,display);
+    else assert.ok(span(p.leftHand,pose.leftHand)>.04);
   }
 });
 

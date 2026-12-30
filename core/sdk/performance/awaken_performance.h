@@ -16,7 +16,7 @@ extern "C" {
 #endif
 
 #define AP_ABI 1u
-#define AP_SDK_VERSION "0.3.0-dev.15"
+#define AP_SDK_VERSION "0.3.0-dev.17"
 #define AP_MAX_BYTES 65536u
 #define AP_MAX_REPLY_BYTES 1048576u
 

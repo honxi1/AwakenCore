@@ -4,6 +4,7 @@ import {planSupport, palmTarget, palmHeight} from './fall-plan.mjs';
 import {riseProfile, transferAt} from './fall-reference.mjs';
 import {supineMotion, extendLeg} from './supine.mjs';
 import {sides, sign} from './stride.mjs';
+import {heel} from './guided-walk.mjs';
 import {standardRig} from '../model/rig.mjs';
 
 const phase = (a,b,t) => ease((t-a)/(b-a));
@@ -44,12 +45,15 @@ function supportHeight(pitch) {
 
 // Stride updates positions in place during recovery. Snapshot each vector
 // independently so the initial contact remains fixed for the entire fall.
-function snapshotFeet(feet) {
+function snapshotFeet(stride) {
   const result = {};
   for (const side of sides) {
-    const foot = feet[side];
+    // Support timing and foot order use the stance anchors. Only the
+    // incoming pose needs the heel roll around the planted toe.
+    const foot = stride.feet[side], rolled = heel(stride,side);
     const clearance = Math.max(0,foot.position[1]-supportHeight(foot.pitch));
     result[side] = {...foot,position:[...foot.position],clearance};
+    if (rolled!==foot) result[side].roll = rolled;
   }
   return result;
 }
@@ -64,7 +68,7 @@ export function planCatch(body, offset) {
   const heading = body.yaw + turn;
   const first = Math.abs(Math.sin(angle)) > .16 ? Math.sign(Math.sin(angle)) :
     body.grip?.part === 'rightHand' ? -1 : 1;
-  const feet = snapshotFeet(body.stride.feet);
+  const feet = snapshotFeet(body.stride);
   // Finish the airborne foot first, even just after toe-off or just before
   // touchdown. Only use the pull direction when both shoes support equally.
   const leading = Math.sign(feet.left.clearance-feet.right.clearance) || first;
@@ -186,6 +190,9 @@ function placeFeet(body,r,t) {
     const lead = s === r.first;
     // Move only one shoe at a time, including the pivot into a lateral fall.
     const prepare = s === r.leading ? phase(0,.255,t) : phase(.255,.554,t);
+    // Return to the original stance inputs as soon as the roll is over.
+    const roll = prepare < 1 ? initial.roll : null;
+    const start = roll ?? initial;
     // With the pelvis level with the heels, stop the first shoe in front
     // of the seat. Rock onto it only after that sole is on the floor.
     const step = r.seated ? (lead ? phase(1.15,heelContact,t) : phase(heelContact+.02,2.06,t)) :
@@ -209,20 +216,24 @@ function placeFeet(body,r,t) {
     const elevation = Math.min(.084,length(flat(sub(initial.position,stance)))*.53+.023*Math.abs(r.turn));
     foot.yaw = initial.yaw + delta(initial.yaw,yaw)*prepare;
     const tuck = r.seated ? 0 : phase(.27,.62,t)*(1-phase(0,.72,step));
-    foot.pitch = lerp(initial.pitch,0,prepare) + 1.08*tuck + .12*swing;
+    foot.pitch = lerp(start.pitch,0,prepare) + 1.08*tuck + .12*swing;
     const a = foot.pitch;
     // Roll about the ball of the foot. The forward step sweeps to the
     // outside of the bent knee instead of passing through the shin.
     const reach = .178*(1-Math.cos(a))+.076*Math.sin(a);
     const planted = add(stance,rotate([0,0,reach],yaw));
-    foot.position = mix(mix(initial.position,planted,prepare),end,step);
+    foot.position = mix(mix(start.position,planted,prepare),end,step);
     const clearance = (r.seated ? .028 : .026)*swing + elevation*turn;
-    // Reconstruct height once. The incoming ankle already included the
-    // original shoe pitch, so adding a second toe roll would pop it upward.
-    foot.position[1] = supportHeight(a) + initial.clearance*(1-prepare) + clearance;
+    // A rear slip rotates the incoming shoe again. Blend its clearance
+    // from a flat sole, then add the roll once at the final pitch.
+    const base = r.supine && roll ? floorOffset : supportHeight(a);
+    foot.position[1] = base + initial.clearance*(1-prepare) + clearance;
     const out = r.seated ? .023*swing : lead ? -.055*pulse(t,1.14,1.38,1.55) : .044*swing;
     foot.position = add(foot.position,local([s*out,0,0]));
-    if (r.supine) extendLeg(r,foot,s,body.position);
+    if (r.supine) {
+      extendLeg(r,foot,s,body.position);
+      if (roll) foot.position[1] += supportHeight(foot.pitch)-floorOffset;
+    }
   }
   if (t < .554) {
     // Share clearance through the double-support pivot, including the

@@ -568,6 +568,8 @@ export class RigidLift {
     const open=ramp(-.49,-.23,wrist[1]-shoulder[1]);
     const pole=rotate([s*(.43+.8*open),-.89,-1+.26*open],this.yaw);
     let [elbow,hand]=chain(shoulder,wrist,pole,limb.upper,limb.fore);
+    if(body.contactField&&side!==this.side)
+      [elbow,hand]=body.contactField.arm(side,shoulder,elbow,hand);
     if (selected && this.kind==='Elbow') {
       elbow=this.target;
       hand=add(elbow,project(rotate([s*.055,-.17-.055*free,.18],this.yaw),limb.fore,true));
@@ -673,7 +675,8 @@ export class RigidLift {
     const pitchAim=clamp(Math.atan2(-sight[1],Math.max(.25,Math.hypot(sight[0],sight[2]))),-.57,.62)*weight;
     body.look=approach(body.look,yawAim*.74,7,dt);
     body.nod=approach(body.nod,pitchAim*.69,8,dt);
-    const headYaw=this.yaw+body.look, headPitch=body.nod+.62*lean;
+    const headYaw=this.yaw+body.look+(body.contactField?.yaw??0);
+    const headPitch=body.nod+.62*lean+(body.contactField?.pitch??0);
     const neck=along(.52);
     const face=rotate([0,.147*Math.cos(headPitch),.147*Math.sin(headPitch)],headYaw);
     const head=add(neck,this.plant ? turnTowards(sub(body.pose.head,body.pose.neck),face,6*dt) : face);

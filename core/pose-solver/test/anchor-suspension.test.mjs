@@ -26,6 +26,31 @@ function advance(body, seconds, hz = 60) {
   for (let i = 0; i < steps; i++) body.advance(1 / hz);
 }
 
+test('fixing both ends of a resting bone never launches or inverts the standing body', () => {
+  const wrists = ['leftHand', 'rightHand'];
+  for (const parts of [
+    ['leftHand', 'leftElbow'], ['rightElbow', 'rightShoulder'],
+    [...wrists, 'leftElbow', 'rightElbow'], ['leftKnee', 'leftAnkle'],
+  ]) {
+    const solve = createScene();
+    let {frame} = solve({v:1, op:'init', trial:true, hoverReach:false, stationaryIdle:true, idleSeed:42});
+    const pins = parts.map(p => ['pin', p, [...frame.pose[p]]]);
+    const height = frame.pose.hips[1];
+    for (let i = 0; i < 144; ++i) {
+      const result = solve({v:1, op:'step', dt:1/72, commands:i ? [] : pins, observer:[0,1.6,1.2]});
+      assert.equal(result.error, undefined);
+      frame = result.frame;
+      const {hips, chest} = frame.pose;
+      assert.ok(Math.abs(hips[1] - height) < .08 && chest[1] - hips[1] > .32, parts+' at '+i);
+      assert.notEqual(frame.state, 'suspended');
+      for (const [,part,target] of pins) {
+        assert.deepEqual(frame.anchors.find(a => a.part === part)?.target, target);
+        assert.ok(dist(frame.pose[part], target) < .01, part);
+      }
+    }
+  }
+});
+
 test('single hard anchor suspends without an active grip and preserves bone lengths', () => {
   const body = new Body();
   const target = [0.25, 2.25, 0];

@@ -53,6 +53,78 @@ test('a stroke softens the face without changing the SDK frame, fading even if h
   assert.equal(result,pose);
 });
 
+test('a later press does not bring back the direction of a faded stroke',()=>{
+  for(const hz of [30,60,120])for(const held of [false,true]){
+    const actors=[fixture(),fixture()];
+    const tick=n=>actors.map(({step})=>step(n*1000/hz,1/hz));
+    for(let n=0;n<hz/2;n++){
+      for(const [j,{input}] of actors.entries())
+        input.press={part:'head',zone:'hair',moved:true,stroke:{time:n*1000/hz,side:j?-1:1}};
+      tick(n);
+    }
+    if(!held)for(const a of actors)a.input.press=null;
+    const [left,right]=tick(hz/2);
+    assert.ok(left.roll>.2 && right.roll<-.2); // keep the release, even on the first free frame
+    for(let n=hz/2+1;n<3*hz;n++)tick(n);
+    for(const a of actors)a.input.press={part:'head',zone:'hair',since:3000,side:-1};
+    for(let n=3*hz;n<=4*hz;n++){
+      const [a,b]=tick(n);
+      assert.ok(Math.abs(a.headYaw-b.headYaw)<.001 && Math.abs(a.roll-b.roll)<.001,
+        `${hz} Hz at frame ${n} after ${held?'pause':'release'}`);
+    }
+    const [a,b]=tick(4*hz+1);
+    assert.ok(a.headYaw<-.04 && b.headYaw<-.04);
+  }
+});
+
+test('restarting at the centre cannot amplify a stroke still fading from one side',()=>{
+  const {input,step}=fixture();
+  const stroke=t=>({part:'head',zone:'hair',stroke:{time:t,side:1}});
+  let last;
+  for(let t=0;t<500;t+=20){
+    input.press=stroke(t);
+    last=step(t);
+  }
+  input.press=null;
+  assert.deepEqual(step(500,0),last);
+  last=step(500);
+  input.press={part:'head',zone:'hair',since:520,side:0};
+  for(let t=520;t<980;t+=20)last=step(t);
+  assert.ok(last.headYaw>0 && last.roll>0);
+  for(let t=980;t<1500;t+=20){
+    const next=step(t);
+    assert.ok(next.headYaw<=last.headYaw && next.roll<=last.roll);
+    last=next;
+  }
+  assert.ok(last.gaze.blink>.8);
+});
+
+test('a new centred stroke cannot amplify the previous tilt or depth across a release',()=>{
+  for(const gap of [.02,0,null]){
+    const actors=[fixture(),fixture()];
+    const stroke=(since,side)=>({part:'head',zone:'hair',since,
+      stroke:{time:since,side,depth:.75*side}});
+    const sample=(t,dt)=>actors.map(a=>a.step(t,dt));
+    const difference=([a,b])=>[a.headYaw-b.headYaw,a.roll-b.roll,a.headPitch-b.headPitch];
+    for(const [i,a] of actors.entries())a.input.press=stroke(0,i?-1:1);
+    let last=sample(0,.02);
+    if(gap!==null){
+      for(const a of actors)a.input.press=null;
+      const released=sample(gap*1000,gap);
+      if(!gap)assert.deepEqual(released,last);
+      last=released;
+    }
+    for(const a of actors)a.input.press=stroke(40,0);
+    for(let t=40;t<=180;t+=20){
+      const next=sample(t,.02);
+      const before=difference(last);
+      for(const [axis,value] of difference(next).entries())
+        assert.ok(value>0 && value<before[axis],`gap ${gap}, axis ${axis}, t=${t}`);
+      last=next;
+    }
+  }
+});
+
 test('repeated pokes do not trigger defensive guarding or recoil',()=>{
   for(const side of ['left','right']){
     const {input,pose,reactions,step}=fixture();

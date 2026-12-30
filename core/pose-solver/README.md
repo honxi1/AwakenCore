@@ -53,6 +53,63 @@ scene({v:1, op:'step', dt:1/60, commands:[['release',false]]});
 
 `trial:true` 启用相机观察者和扩展接触点。观察者与移动目标都是场景中的绝对位置，单位为米。返回的显示帧与各个子步样本可独立保存、修改。格式错误返回 `{v:1,error:'invalid_request'}`，整帧跳过。用 `init` 重置，结束时释放函数引用即可。
 
+### 连续表面接触
+
+JavaScript 场景 v1 的 `step` 接受可选的 `surfaces`。左右键表示操作者的手，`site` 中的左右表示角色自己的身体两侧。每帧只发送正在接触的自由手。省略一只手表示该手不再施力。没有使用此字段的宿主沿用原有交互。
+
+```js
+scene({v:1,op:'step',dt:1/72,surfaces:{
+  right:[{link:6,site:'leftForearm',point:[.28,1.02,.07],
+    normal:[0,0,1],depth:.008,velocity:[.04,0,-.16],face:'tip'}]
+}});
+```
+
+| 字段 | 约定 |
+|---|---|
+| `left`、`right` | 每侧最多 19 段。`link` 是该手内唯一的 0–18 整数，宿主负责在连续帧间保持稳定 |
+| `site` | `head neck spine shoulders trunk chest collar belly hips`，或 `left`、`right` 加 `UpperArm Forearm Wrist Hand Thigh Calf Foot` 之一 |
+| `point normal depth` | 世界坐标以米计，Y 轴朝上。法线为从角色表面朝外的单位向量。压入深度大于 0 且不超过 0.08 米 |
+| `velocity face` | 可选。手相对表面的速度，单位米每秒，模长不超过 5。接触面可取 `palm back edge tip` |
+| `impact swept` | 可选。每手每帧至多一次撞击，速度为正且不超过沿法线的接近速度。`swept` 标记仅在两次采样之间经过的接触。此类接触不能作为网页抓点 |
+
+求解器按手归一化载荷，再根据接触位置计算局部受力和力矩。短促撞击只在下一个物理子步加一次速度。`reply.surfaces` 在有接触时按手返回接触段数 `count`、归一化压力 `pressure`、切向速度 `slip`、相对合力 `force` 和可选的接触面列表 `faces`。`force` 没有牛顿标定。整身迈步仍由单独的水平加速度 `push` 驱动。固定目标不随局部接触改变。此扩展未增加原生 ABI 或其他宿主的接入要求。
+
+头部的屏幕点触或远距离射线使用 `['touch','head',{projected:true}]`，保留接触反馈和追视，避免角色朝点触时的镜头位置迈步。近手直接接触仍用 `['touch','head']`。只有头部轻触接受这个可选参数，`projected:false` 与省略一致。抓取和其他部位沿用原命令。
+
+`createInteractionSession` 默认按拾取结果区分这两类输入，近手碰到模型时由 `view.pick` 返回 `near:true`。与不接受第三参数的旧场景实现配合时传入 `{projectedHeadTouch:false}` 恢复旧命令。直接使用底层 `new Interaction()` 时需显式传入 `{projectedHeadTouch:true}` 启用区分。
+
+### 手掌承托、身体回传与离线复验
+
+空手承托时，同帧传 `palms` 和 `surfaces`。`palms.left` 或 `palms.right` 包含掌上固定材料点 `point` 和单位手背方向 `back`，应取自显示防穿透之前。触点沿皮肤滑过时，固定点仍跟随玩家的手。先判定抓取，移除已接管或丢失的手，另一只手仍可承重。`frame.support.hands` 里的 `vertical` 是该手竖向分力，除以 `frame.support.weight` 得到体重占比。抓点、固定点和地面另计。
+
+以下示例可从安装了本包的 JavaScript 项目直接运行。`createBodyObserver` 只观察一次已求解的结果。也可以换成 `createEmbodiedPerformance(first)`，它自带同一观察器，需要主动表达时先用 `role.prepare(input, host)` 取得请求，再把该请求和同一帧的结果交给 `role.step`。每个角色独立创建，重置场景时重建。
+
+```js
+import { createScene } from '@awaken-core/pose-solver/scene';
+import { createBodyObserver } from '@awaken-core/pose-solver/interaction';
+import { createRecorder, replay } from '@awaken-core/pose-solver/research';
+
+const init = {v:1, op:'init', trial:true, idleSeed:42};
+const solve = createScene();
+const first = solve(init);
+const observer = createBodyObserver(first);
+const request = {v:1, op:'step', dt:1/72, commands:[], capture:true};
+const reply = solve(request);
+if (reply.error) throw new Error(reply.error);
+const body = observer.step(request, reply, {});
+console.log(body.now.count, body.event);
+
+// 只在离线复验时重新求解。保留未经录制器筛选的原始结果。
+const recorder = createRecorder({scenario:'one-step', engine:'scene-v1', init, seed:42});
+recorder.step(request);
+const check = replay(recorder.snapshot(), {reference:[reply]});
+if (!check.ok) throw new Error(check.path);
+```
+
+`now.count` 统计当帧承重超过体重 4% 的手。`event` 会保留已经发生的经历。把反馈交给有延迟的播放或对话系统时，注明观测时间。传入 `host.tracking` 区分仍追踪和追踪中断，无法确定时省略。不能从接触消失推断用户意图。
+
+在完整源码的 `core` 目录执行 `node examples/research/support-feedback.mjs`，可比较持续承托、平稳下降、空中失撑和落地后撤手。更多接线与逐字播放确认见源码中的 `core/docs/support-feedback.md`。这些可选接口使用 JavaScript 场景，未改变原生 ABI。
+
 ### 骨架重定向
 
 ```js
@@ -82,7 +139,7 @@ actor.close();
 | 字段 | 输入方式 |
 | --- | --- |
 | `notice` | 当前靠近的部位名 |
-| `touch` | 轻触发生时发送一次部位名 |
+| `touch` | 轻触发生时发送一次部位名。桌面 `head` 按屏幕点触处理 |
 | `looking` | 观察者是否面向屏幕，未知时传 `null` |
 | `pet` | 持续抚摸头部，横向偏移范围 [-1,1]，0 表示正中央，停止时传 `null` |
 | `wave` | 识别到挥手时发送一帧 `true`，可见且空闲时角色回挥 |

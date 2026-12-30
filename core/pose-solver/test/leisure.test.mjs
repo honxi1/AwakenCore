@@ -86,6 +86,48 @@ test('choices reproduce by seed, vary by visit, and leave time between hand chec
 const init={v:1,op:'init',trial:true};
 const step={v:1,op:'step',dt:1/60};
 const invalid={v:1,error:'invalid_request'};
+test('stationary idle keeps quiet activities without squatting, stepping or drifting',()=>{
+  const scene=createScene();
+  assert.deepEqual(scene({...init,idleSeed:42,stationaryIdle:1}),invalid);
+  assert.deepEqual(scene({...init,trial:false,stationaryIdle:true}),invalid);
+  const input={...step,dt:.1,restYaw:0,observer:[0,1.6,1.2],
+    partner:{enabled:false,busy:false,take:false,walkRoom:[1.2,1.2]}};
+  for(const idleSeed of [42,0,0xffffffff]){
+    const start=scene({...init,idleSeed,stationaryIdle:true,hoverReach:false}).frame;
+    const seen=new Set();
+    for(let i=0;i<2400;i++){
+      const r=scene(input);
+      seen.add(activity(r));
+      assert.deepEqual(r.frame.position,start.position);
+      assert.equal(r.frame.steps,0);
+      assert.ok(r.frame.pose.hips[1]>start.pose.hips[1]-.05);
+    }
+    assert.ok(!seen.has('squat')&&!seen.has('stroll'));
+    assert.ok(seen.has('look_around')&&seen.has('stretch'));
+  }
+});
+
+test('stationary idle leaves physical pushes, wrist guidance and release unchanged',()=>{
+  const scene=createScene(),legacy=createScene();
+  const setup={...init,idleSeed:42,hoverReach:false};
+  scene({...setup,stationaryIdle:true});
+  legacy(setup);
+  function tick(extra={}){
+    const input={...step,...extra};
+    const r=scene(input);
+    assert.deepEqual(r,legacy(input));
+    return r.frame;
+  }
+  for(let i=0;i<48;i++)tick({push:[5,0,0]});
+  assert.ok(tick().position[0]>.2);
+  for(let i=0;i<90;i++)tick();
+  const [x,y,z]=tick({commands:[['grab','leftHand']]}).grip.target;
+  for(let i=1;i<=120;i++)tick({commands:[['move',[x,y,z+i/60]]]});
+  assert.ok(tick({commands:[['release',false]]}).position[2]>.5);
+  for(let i=0;i<110;i++)tick();
+  assert.equal(tick().state,'idle');
+});
+
 test('pointer attention can leave both wrists at rest without disabling invitations',()=>{
   const desktop=createScene(), legacy=createScene(), idle=createScene();
   assert.deepEqual(desktop({...init,hoverReach:0}),invalid);

@@ -75,6 +75,33 @@ class Scene(unittest.TestCase):
         self.assertIsNone(other['grip'])
         self.assertEqual(other['time'],t1)
 
+    def test_palm_support_in_packaged_vm(self):
+        handle = self.session()
+        init = dict(v=1, op='init', trial=True, idleSeed=42, stationaryIdle=True, hoverReach=False)
+        pose = self.frame(self.request(handle, json.dumps(init).encode()))['pose']
+        for i in range(1, 119):
+            rise = .16*(1-math.cos(math.pi*min(1, max(0, (i-10)/56))))
+            request = dict(v=1, op='step', dt=1/72, palms={}, surfaces={})
+            for side in ('left','right'):
+                a, b = pose[side+'Shoulder'], pose[side+'Elbow']
+                point = [x+.1*(y-x) for x, y in zip(a,b)]
+                point[1] += rise-.025
+                request['palms'][side] = dict(point=point, back=[0,-1,0])
+                request['surfaces'][side] = [
+                    dict(link=k, site=side+'UpperArm', point=point, normal=[0,-1,0],
+                         depth=.034, face='palm') for k in range(6)]
+            f = self.frame(self.request(handle, json.dumps(request).encode()))
+        self.assertGreater(f['pose']['hips'][1]-pose['hips'][1], .26)
+        self.assertGreater(f['support']['load'], .95)
+        self.assertEqual(set(f['support']['hands']), {'left','right'})
+        self.assertIsNone(f['grip'])
+        missing = {k:v for k,v in request.items() if k!='surfaces'}
+        self.assertEqual(self.request(handle, json.dumps(missing).encode()), INVALID)
+        # No command or contact is repeated implicitly on the next tick.
+        unloaded = self.frame(self.request(handle, STEP)).get('support') or {}
+        self.assertEqual(unloaded.get('load', 0), 0)
+        self.assertFalse(unloaded.get('hands'))
+
     def test_displayed_arm_transfer_through_dll(self):
         handle = self.session()
         initial = self.frame(self.request(handle, INIT))

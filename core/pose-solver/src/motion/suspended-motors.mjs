@@ -114,9 +114,13 @@ function muscle(d,a,b,dir,gain,dt,torque) {
   if (!a.w || !b.w || gain<.001) return;
   const r=b.p.clone().sub(a.p);
   const centre=a.v.clone().sub(b.v);
+  // Two pins give both endpoints tiny inverse masses for constraint
+  // projection. Bound the motor by the heavier physical endpoint so
+  // those weights cannot amplify its reaction torque on the trunk.
+  const inverseMass=Math.max(a.w+b.w,1/Math.max(a.mass,b.mass));
   const impulse=dir.multiplyScalar(r.length()).sub(r).multiplyScalar(142*gain)
     .addScaledVector(centre,14*Math.sqrt(gain)).projectOnPlane(r)
-    .clampLength(0,40*gain).multiplyScalar(dt/(a.w+b.w));
+    .clampLength(0,40*gain).multiplyScalar(dt/inverseMass);
   a.v.addScaledVector(impulse,-a.w);
   b.v.addScaledVector(impulse,b.w);
   torque.sub(r.cross(impulse));
@@ -147,7 +151,7 @@ export class SuspensionReflex {
     }
   }
 
-  step(d,dt,held,exertion=null) {
+  step(d,dt,held,exertion=null,support=null) {
     const {pin,up,front,right,head,hips,meanV}=d;
     const downSpeed=Math.max(0,-meanV.y);
     const headTime=arrival(head.p.y-head.r,head.v.y);
@@ -268,7 +272,7 @@ export class SuspensionReflex {
           // Shield the side of the face without forcing an occupied hand.
           upper=local(d,s*.49,.07,1);
           lower=local(d,-s*.34,1,-.35);
-        } else if (anchored && !inverted) {
+        } else if ((anchored||support?.live.length) && !inverted) {
           // Anchored upright hanging: free arm drapes downward with real gravity weight
           // instead of floating out to the sides or lifting up in front of the chest.
           upper=down.clone().addScaledVector(right,s*.12).addScaledVector(front,.06).normalize();
@@ -302,7 +306,9 @@ export class SuspensionReflex {
       }
       // Blend in direction space so the incoming arm does not snap to a
       // template when a support or an available hand changes.
-      const rate=1-Math.exp(-dt*(protect ? 15 : 8+14*plant));
+      const clearance=support?.clearance(d,l,upper)??0;
+      const braced=support?.brace(d,l,upper,lower,held)??0;
+      const rate=1-Math.exp(-dt*(protect ? 15 : 8+14*plant+6*clearance+21*braced));
       l.upper.lerp(upper,rate).normalize();
       l.lower.lerp(lower,rate).normalize();
       if (held && (mid===pin || d.pinnedNodes?.has(mid))) {
@@ -316,8 +322,8 @@ export class SuspensionReflex {
       const footNearGround=leg && end.p.y<=end.r+.14;
       const anchoredRelax=anchored && !loaded && !protect && !landing && !catchFeet && !inverted && !footNearGround && !d.standing;
       const baseGain=loaded ? .10 : anchoredRelax ? (leg ? .24 : .22) : (leg ? .88 : 1.29);
-      const gain=this.drive*baseGain+2.8*plant;
-      muscle(d,base,mid,l.upper.clone(),gain,dt,this.torque);
+      const gain=this.drive*baseGain+2.8*plant+10*braced;
+      muscle(d,base,mid,l.upper.clone(),gain+6*clearance,dt,this.torque);
       muscle(d,mid,end,l.lower.clone(),gain,dt,this.torque);
       if (leg && d.support.gather>.01 && end.p.y<=end.r+.003 && !loaded) {
         const axis=base.p.clone().sub(end.p).normalize();

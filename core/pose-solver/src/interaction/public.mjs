@@ -6,6 +6,8 @@ import {createPerformance} from '../performance/index.mjs';
 
 export * from './index.mjs';
 export * from './partner-input.mjs';
+export {createBodyObserver} from './body-observer.mjs';
+export {createEmbodiedPerformance} from './embodied-performance.mjs';
 export {cheekArmPose} from './cheek-arm.mjs';
 export {Portrait};
 export {catalog} from '../performance/performance.mjs';
@@ -26,7 +28,7 @@ export function createResponse({seed=173}={}) {
 // A view supplies projection and hit testing, a body supplies the latest frame
 // and a queue(...command) sink. The host retains its own clock and scene transport.
 export function createInteractionSession(body,view,options={}) {
-  const interaction=new Interaction(), portrait=new Portrait();
+  const interaction=new Interaction({projectedHeadTouch:options.projectedHeadTouch??true}), portrait=new Portrait();
   const partnerInput=createPartnerInput({hoverMs:options.hoverMs??750});
   const respond=options.respond??createResponse(options);
   let now=0, events=[], acted, avoidance;
@@ -55,9 +57,15 @@ export function createInteractionSession(body,view,options={}) {
       return moved;
     },
     prepare(input,scene) {
+      // A scene step may omit its queue. Keep generated commands on the
+      // request that actually crosses the scene boundary.
+      if(input.commands===undefined)input.commands=[];
       const cursor=interaction.cursor;
       const fear=!!options.fear;
-      const next=partnerInput.step({...input,scene,now,events,interaction,status:acted?.status,
+      // A direct touch can have no pointer, for example on the cheek.
+      // Pause idle gestures without changing the observer or a held grip.
+      const status=view.touches?.length&&!interaction.press?{...acted?.status,pauseIdle:true}:acted?.status;
+      const next=partnerInput.step({...input,scene,now,events,interaction,status,
         action:input.commands.find(c=>c[0]==='gesture')?.[1],portraitPlaying:portrait.playing,
         invite:!fear && options.invite!==false,proactive:!fear && options.proactive!==false,
         fear,aversion:!!options.aversion,pointer:cursor?[cursor.x,cursor.y]:null,
@@ -68,8 +76,9 @@ export function createInteractionSession(body,view,options={}) {
     },
     present(result,input,canRetireArms=false) {
       const {frame}=result;
-      const action=input.commands.find(c=>c[0]==='gesture')?.[1];
-      const sample={t:frame.time,dt:input.dt,now,frame,scene:result,interaction,commands:input.commands,
+      const {commands=[]}=input;
+      const action=commands.find(c=>c[0]==='gesture')?.[1];
+      const sample={t:frame.time,dt:input.dt,now,frame,scene:result,interaction,commands,
         events:boundedEvents(events),action,view,fear:!!options.fear};
       events=[];
       const request=portrait.request(sample,interaction,acted?.status.guarded||acted?.status.wary);

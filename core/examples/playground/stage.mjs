@@ -3,7 +3,7 @@ import * as T from 'three';
 import {demoTransition} from './transition.mjs';
 import {loadAvatar} from './avatar.mjs';
 import {compactCanvas,xrProfile} from './xr-direct.mjs';
-import {createPicker,createPresentation} from './engine/three-adapter/index.mjs';
+import {createPicker,createPresentation,faceAxes} from './engine/three-adapter/index.mjs';
 
 export async function createStage(canvas){
   const profile=xrProfile(location.search,!!navigator.xr);
@@ -20,8 +20,8 @@ export async function createStage(canvas){
   world.add(new T.HemisphereLight(0xfffaf4,0xe2d6cf,1.4),sun,rim);
   const avatar=await loadAvatar();
   const layer=await createPresentation(avatar);
-  const transition=demoTransition(avatar),shoes=avatar.footwear;
-  world.add(avatar.group,shoes.loose);
+  const transition=demoTransition(avatar);
+  world.add(avatar.group);
 
   const grid=new T.GridHelper(40,80,0x6a9587,0x6a9587);
   Object.assign(grid.material,{opacity:.18,transparent:true,depthWrite:false});
@@ -82,7 +82,7 @@ export async function createStage(canvas){
     },
     get pendingHand(){return layer.continuity.pendingHand;},
     handoff:part=>layer.continuity.handoff(part),
-    point:part=>avatar.point(part),
+    point:part=>avatar.point(part),faceAxes:()=>faceAxes(avatar),
     project(part){return projectPoint(this.point(part));},projectPoint,
     eyeCenter(){
       const a=avatar.point('leftEye'),b=avatar.point('rightEye');
@@ -100,7 +100,7 @@ export async function createStage(canvas){
   };
   let previous;
   return {
-    renderer,world,resize,shoes,view,rig:avatar.rig,subject:avatar,...profile,
+    renderer,world,resize,view,rig:avatar.rig,subject:avatar,...profile,
     get zoom(){return zoom;},
     get forward(){return axis(8);},
     rotate(dx,dy){yaw-=dx*.008;pitch=T.MathUtils.clamp(pitch+dy*.006,-.06,1.15);},
@@ -114,16 +114,16 @@ export async function createStage(canvas){
       center.x=center.z=0;
       orbit();avatar.update(pose,0);
     },
-    draw(sample,dt,dragging,headset,wristOffsets){
+    draw(sample,dt,dragging,headset,wristOffsets,fitHands){
       transition.restore();
       layer.restore(previous);
-      shoes.step(dt);
       previous=sample;
       const pose=sample.acted.pose;
       avatar.update(pose,sample.sample.frame.time,wristOffsets);
       layer.apply(sample);
+      // Resolve against the final displayed bones, once before either eye.
+      if(headset)fitHands?.();
       if(!headset)transition.draw(dt);
-      shoes.draw();
       const [x,y,z]=pose.hips;
       if(!headset&&!dragging){
         const focus=.95-.32*Math.max(0,.91-y)+.57*Math.max(0,y-1);
