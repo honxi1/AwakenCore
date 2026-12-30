@@ -1,5 +1,7 @@
 # AwakenCore
 
+[Poser 通用宿主](poser/README.md) · [UE4SS 适配框架](poser/adapters/ue4ss/README.md) · [宿主许可与来源](poser/NOTICE.md)
+
 **[在线试玩](https://awakencore.mod.zone/)** · [WebXR 双手试播](https://awakencore.mod.zone/?input=auto&xr=try&aa=1) · [引擎文档](core/README.md) · [Windows SDK](core/sdk/README.md)
 
 [![慢牵和快拉的并排对比，点击进入 AwakenCore 网页试玩](docs/media/compare-pull.gif)](https://awakencore.mod.zone/)
