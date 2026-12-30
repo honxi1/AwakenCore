@@ -4,9 +4,13 @@
 
 一个可独立运行的人形角色交互引擎。宿主告诉它观察者在哪、手抓住了哪里、目标怎样移动。引擎根据受力、视线、身体姿势和脚下支撑，连续计算角色的反应，返回骨架、表情和接触状态。
 
-本版沿用 AwakenCore 0.2.0 `9214f0c` 的开发历史，版本为 `0.3.0-dev.17`，保留 ABI 1 和场景协议 v1。dev.15 新增 [ac_step_grab](sdk/README.md#宿主已完成抓取判定时)，供已经完成命中和拖动判定的宿主直接提交抓取事件。引擎运行不依赖桌宠、游戏插件或语音服务。网页版在首次构建时单独下载演示模型。
+当前开发预览版 `0.3.0-dev.17`，场景协议 v1，ABI 1。引擎运行不依赖桌宠、游戏插件或语音服务。网页版在首次构建时单独下载演示模型。
 
-dev.16 改善轻抚和拖动的切换、双手牵引交接与 WebXR 追踪恢复。屏幕触头时角色继续看向观察者，松开脸颊后按身体朝向计算头部摆动。与旧场景库混用时，请查看[头部轻触参数](pose-solver/README.md)。
+## 版本与兼容性
+
+- **dev.17**　场景可以同时接收掌心位置和表面接触，回报承重、摩擦与滑移。[支撑观察器](docs/support-feedback.md)和[录制回放](docs/research.md)可以用同一段输入比较保持、放低与撤手。未提交掌心数据的宿主仍可沿用原有抓取事件。仓库也提供 [Poser Core 与 UE4SS 通用宿主](../poser/README.md)。
+- **dev.16**　改善轻抚与拖动的切换、双手牵引交接和 WebXR 追踪恢复。屏幕触头时角色继续看向观察者，松开脸颊后按身体朝向计算头部摆动。与旧场景库混用时，请查看[头部轻触参数](pose-solver/README.md)。
+- **dev.15**　新增 [`ac_step_grab`](sdk/README.md#宿主已完成抓取判定时)，允许已完成命中和拖动判定的宿主直接提交抓取事件。更早的开发历史见 [引擎来源](NOTICE.md)。
 
 ## 选用引擎模块
 
@@ -60,7 +64,7 @@ node examples/compare-pull.mjs
 node --test 'pose-solver/test/*.test.mjs' 'tests/*.test.mjs' 'examples/playground/test-*.mjs'
 ```
 
-构建 Windows x64 SDK 使用 Python 3.13、Visual Studio 的 MSVC x64 工具和 Windows SDK。原生构建单独核验依赖，不依赖开发机上已安装的 npm 包。
+构建 Windows x64 SDK 使用 Python 3.12 或 3.13、Node.js 24、Visual Studio 的 MSVC x64 工具和 Windows SDK。原生构建单独核验依赖，不依赖开发机上已安装的 npm 包。
 
 ```powershell
 python -B tools/build.py

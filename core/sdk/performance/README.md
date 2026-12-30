@@ -1,8 +1,10 @@
-# AwakenCore 表演模块 · Windows x64 原生接口
+# AwakenPerformance 0.3.0-dev.17 · Windows x64 表演模块
 
 AwakenPerformance 是 AwakenCore 引擎的可选模块，与身体求解器共用版本和构建工具。原生宿主可单独加载 `AwakenPerformance.dll`，无需 `AwakenCore.dll`、桌宠、Node.js、WebView 或网络服务。一个角色对应一个 `AP_Handle`。游戏把当前的身体姿势、输入和时间交给模块，收到叠加表演的姿势和表情。宿主负责模型绑定、碰撞、移动和渲染。
 
 如果宿主在表演输出之后还混合了动作，并能从最终显示姿态接管双臂收势，可在中断帧传 `interaction.retireArms: true`。模块会保留已有的面部退场，撤销自己的手臂退场，避免手臂向旧的表演目标回弹。没有保存最终姿态的宿主请省略该布尔字段。
+
+本包提供 DLL、C 示例和 C# 绑定。要用鼠标直接拖动骨架，请改用同版 AwakenCore SDK 的 `bin\AwakenCorePreview.exe`。
 
 ## 在解压目录试一次
 

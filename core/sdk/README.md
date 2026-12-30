@@ -1,6 +1,12 @@
 # AwakenCore 0.3.0-dev.17 • Windows x64
 
-内部验收用 SDK，ABI 1。宿主提供镜头、屏幕抓点和手掌观测，DLL 负责手势判断、全身求解与表情。每个实例独立运行。SDK 不打开摄像头，不启动子进程，也不要求安装 JavaScript 或 Python 运行环境。
+开发预览版，ABI 1。宿主提供镜头、屏幕抓点和手掌观测，DLL 负责手势判断、全身求解与表情。每个实例独立运行。SDK 不打开摄像头，不启动子进程，也不要求安装 JavaScript 或 Python 运行环境。
+
+## 先选入口
+
+- **用鼠标试玩**　完整解压后双击 `bin\AwakenCorePreview.exe`。在骨架的手腕圆点按下拖动，按 `R` 重置。参见[体验手势](#体验手势)。
+- **接入应用**　C 和 C++ 可用 [`example.c`](#跑通最小示例) 和 `AwakenCore.dll`。需要单独进程时，以标准输入输出与 `bin\AwakenCoreHost.exe` 交换[场景请求](#场景接口-v1)，启动后先读取 `ready`。请将程序与同版 DLL 放在一起。
+- **只给已有动画叠加表演**　选择同版本的 AwakenPerformance SDK。这个独立包包含 C# 绑定，可直接接收外部姿态。运行本包的骨架预览无需另装表演包。
 
 ## 宿主已完成抓取判定时
 
@@ -42,6 +48,8 @@ AwakenCore 0.3.0-dev.17 通过程序化控制和关节约束实时计算牵引�
 - 顶层 `performance` 为 null 或当前表演通道。面部蒙皮消耗米制 `delta`、单眼 `squint` 与双眼 `blink`，表情读取 `brow/pout/soft`。眼神 `look` 向角色左、向下为正，用 `focus` 混合。头部附加 `yaw/pitch/roll` 使用弧度。手臂读取 `reach`，揉脸读取 `rub` 和周期进度 `stroke`。所有权重取 0 到 1。宿主保留局部落点和模型适配，表演通道不改变物理骨架和 `capture` 原始子步。
 
 ## 场景接口 v1
+
+dev.17 支持在 `step` 中一并提交空手的 `surfaces` 表面采样与 `palms` 掌心观测。`frame.support` 在承重和下落交接期间报告支撑与滑移。已有抓取事件可以照常使用。正在抓取的手应从空手采样中移除。
 
 本开发版保留 ABI 1。Windows 运行时中每个场景独享一个求解环境。`AC_Actor` 和 `AC_Scene` 的存活句柄混用会被拒绝。调用方仍需保证指针有效，不可在销毁后复用。
 
